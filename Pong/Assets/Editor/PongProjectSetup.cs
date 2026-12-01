@@ -10,6 +10,7 @@ using FishNet.Managing.Statistic;
 using FishNet.Managing.Timing;
 using FishNet.Managing.Transporting;
 using FishNet.Object;
+using FishNet.Transporting.FishyEOSPlugin;
 using FishNet.Transporting.Tugboat;
 using FishNet.Transporting.UTP;
 using UnityEditor;
@@ -76,6 +77,30 @@ public static class PongProjectSetup
         EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();
         Debug.Log("[Pong] UnityTransport configured on Port 7770 and assigned to TransportManager.");
+    }
+    [MenuItem("Pong/Configure FishyEOS (Week 9)")]
+    public static void ConfigureFishyEOS()
+    {
+        if (Application.isPlaying) throw new System.InvalidOperationException("Stop Play Mode first.");
+        if (EditorSceneManager.GetActiveScene().path != "Assets/Scenes/Pong.unity")
+            EditorSceneManager.OpenScene("Assets/Scenes/Pong.unity");
+        var tm = Object.FindFirstObjectByType<TransportManager>();
+        if (tm == null) throw new System.InvalidOperationException("TransportManager missing in Pong.unity.");
+        var eos = tm.GetComponent<FishyEOS>();
+        if (eos == null) eos = tm.gameObject.AddComponent<FishyEOS>();
+        eos.SocketName = "FishyEOS";
+        var eosSo = new SerializedObject(eos);
+        eosSo.FindProperty("autoAuthenticate").boolValue = true;
+        eosSo.ApplyModifiedPropertiesWithoutUndo();
+        var serialized = new SerializedObject(tm);
+        serialized.FindProperty("Transport").objectReferenceValue = eos;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(eos);
+        EditorUtility.SetDirty(tm);
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Pong] FishyEOS configured (SocketName=FishyEOS, autoAuthenticate=true) and assigned to TransportManager.");
     }
     static PongProjectSetup()
     {
