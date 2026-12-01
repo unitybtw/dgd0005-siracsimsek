@@ -12,7 +12,7 @@ cache=unity.parent/'PackageManager/ProjectTemplates/libcache/com.unity.template.
 refs+=list(cache.glob('*.dll'))
 pkg_asm=root/'Pong/Library/ScriptAssemblies'
 if pkg_asm.exists():
- refs+=[p for p in pkg_asm.glob('*.dll') if p.name.startswith(('Unity.Services.','Unity.Networking.','FishyUnityTransport','Fishnet.Plugins.FishyEOS','com.playeveryware.eos'))]
+ refs+=[p for p in pkg_asm.glob('*.dll') if p.name.startswith(('Unity.Services.','Unity.Networking.','FishyUnityTransport','Fishnet.Plugins.FishyEOS','com.playeveryware.eos','com.Epic.OnlineServices'))]
 refs=[p for p in refs if p.name not in ['Assembly-CSharp.dll','Assembly-CSharp-Editor.dll'] and not (p.parent.name=='unity-4.8-api' and p.name.startswith('Unity'))]
 # Keep one reference for each assembly filename.
 refs=list({p.name:p for p in refs}.values())
