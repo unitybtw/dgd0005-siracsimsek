@@ -5,6 +5,8 @@ using FishNet;
 using FishNet.Editing.NetworkProfiler;
 using FishNet.Managing;
 using FishNet.Managing.Statistic;
+using FishNet.Transporting;
+using FishNet.Transporting.FishyEOSPlugin;
 using UnityEngine;
 
 public class ConnectionHud : MonoBehaviour
@@ -19,6 +21,8 @@ public class ConnectionHud : MonoBehaviour
     private string _joinCode = "";
     private string _relayCode = "";
     private bool _relayBusy;
+    private string _myId = "";
+    private string _hostId = "";
     private double serverIn, serverOut, clientIn, clientOut;
     public double ServerOutBytesPerSecond => serverOut;
     private double si, so, ci, co;
@@ -33,6 +37,8 @@ public class ConnectionHud : MonoBehaviour
     {
         manager = InstanceFinder.NetworkManager;
         sampleAt = Time.unscaledTime;
+        if (manager != null)
+            manager.ServerManager.OnServerConnectionState += OnServerState;
         if (manager != null && manager.StatisticsManager.TryGetNetworkTrafficStatistics(out statistics))
             statistics.OnNetworkTraffic += Traffic;
     }
@@ -85,7 +91,9 @@ public class ConnectionHud : MonoBehaviour
         GUI.enabled = !manager.IsClientStarted;
         address = GUILayout.TextField(address, 100);
         GUI.enabled = true;
-        EditingAddress = GUI.GetNameOfFocusedControl() == "HostAddress" || GUI.GetNameOfFocusedControl() == "JoinCode";
+        EditingAddress = GUI.GetNameOfFocusedControl() == "HostAddress"
+                      || GUI.GetNameOfFocusedControl() == "JoinCode"
+                      || GUI.GetNameOfFocusedControl() == "HostId";
         bool serverUp = manager.IsServerStarted;
         bool clientUp = manager.IsClientStarted;
         bool bothStopped = !serverUp && !clientUp;
@@ -103,6 +111,7 @@ public class ConnectionHud : MonoBehaviour
                 {
                     GUI.FocusControl(null);
                     _relayCode = "";
+                    _myId = "";
                     manager.ClientManager.StopConnection();
                     manager.ServerManager.StopConnection(true);
                 }
@@ -112,7 +121,7 @@ public class ConnectionHud : MonoBehaviour
                 if (GUILayout.Button(serverUp ? "Stop Server" : "Start Server", GUILayout.Height(32)))
                 {
                     GUI.FocusControl(null);
-                    if (serverUp) { _relayCode = ""; manager.ServerManager.StopConnection(true); }
+                    if (serverUp) { _relayCode = ""; _myId = ""; manager.ServerManager.StopConnection(true); }
                     else manager.ServerManager.StartConnection();
                 }
                 // One click, one process: the server starts first, then the local client joins it.
@@ -148,7 +157,27 @@ public class ConnectionHud : MonoBehaviour
                     JoinViaRelay();
                 }
                 GUILayout.EndHorizontal();
+                if (GUILayout.Button("Host P2P", GUILayout.Height(28)))
+                {
+                    GUI.FocusControl(null);
+                    HostP2P();
+                }
+                GUILayout.BeginHorizontal();
+                GUI.SetNextControlName("HostId");
+                _hostId = GUILayout.TextField(_hostId, 64);
+                if (GUILayout.Button("Join P2P", GUILayout.Height(24)))
+                {
+                    GUI.FocusControl(null);
+                    JoinP2P();
+                }
+                GUILayout.EndHorizontal();
             }
+        }
+        if (serverUp && !string.IsNullOrEmpty(_myId))
+        {
+            GUILayout.Label($"MY ID: {_myId}", body);
+            if (GUILayout.Button("Copy", GUILayout.Height(24)))
+                GUIUtility.systemCopyBuffer = _myId;
         }
         if (!string.IsNullOrEmpty(_relayCode) && serverUp)
             GUILayout.Label($"JOIN CODE: {_relayCode}", title);
@@ -204,8 +233,33 @@ public class ConnectionHud : MonoBehaviour
             _relayBusy = false;
         }
     }
+    private void OnServerState(ServerConnectionStateArgs args)
+    {
+        if (args.ConnectionState == LocalConnectionState.Started)
+        {
+            var eos = manager.TransportManager.Transport as FishyEOS;
+            if (eos != null) _myId = eos.LocalProductUserId;
+        }
+        else if (args.ConnectionState == LocalConnectionState.Stopped)
+        {
+            _myId = "";
+        }
+    }
+    private void HostP2P()
+    {
+        manager.ServerManager.StartConnection();
+        manager.ClientManager.StartConnection();
+    }
+    private void JoinP2P()
+    {
+        string id = (_hostId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(id)) return;
+        manager.TransportManager.Transport.SetClientAddress(id);
+        manager.ClientManager.StartConnection();
+    }
     private void OnDestroy()
     {
+        if (manager != null) manager.ServerManager.OnServerConnectionState -= OnServerState;
         if (statistics != null) statistics.OnNetworkTraffic -= Traffic;
         EditingAddress = false;
         flashes.Clear();
