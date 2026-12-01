@@ -31,3 +31,5 @@ delivery/
 verification/*log*
 **/_Recovery/
 **/_Recovery.meta
+Assets/StreamingAssets/EOS/
+**/Assets/StreamingAssets/EOS/
