@@ -2,54 +2,82 @@
 
 - Branch: `p2p`
 - Unity **6000.3.2f1**, FishNet **4.7.3R**, transport **FishyEOS** (Epic Online Services P2P).
-- Packages installed in `Pong/Packages/manifest.json`: `com.playeveryware.eos` (`v6.1.2`, with Git LFS) and `com.etdofresh.fishyeos`.
+- Product: `Pong-Sirac`, client policy `Peer2Peer`, client `PongP2P`.
+- Packages in `Pong/Packages/manifest.json`: `com.playeveryware.eos` (`v6.1.2`, with Git LFS) and `com.etdofresh.fishyeos`.
+- Local keys: `Pong/Assets/StreamingAssets/EOS/` only. The folder is gitignored; the Client Secret is not in this repository.
+
+## Step 1 - A product at Epic
+
+- Created Product `Pong-Sirac` in the Epic Dev Portal.
+- Added a client policy of type `Peer2Peer`, then a client `PongP2P` using that policy.
+- `Assets/StreamingAssets/EOS/` was added to `.gitignore` before any key was saved and committed on its own.
+
+The five portal values (Product ID, Sandbox ID, Deployment ID, Client ID, Client Secret) were entered in **EOS Plugin > EOS Configuration** with Product Version `1.0` and saved. They exist only in the local StreamingAssets folder. `git status` never listed a file under that folder, and the Client Secret is not in any commit in this repository.
+
+## Step 2 - Two packages, five keys
+
+Installed both packages from their Git URLs, waited for the EOS plugin import, then installed FishyEOS. The EOS Plugin menu is present. `git status` shows no EOS file. No `EOSManager` object was added to the scene; FishyEOS creates its own.
 
 ## Step 3 - Change the road
 
-- Added `FishyEOS` to `NetworkManager` (`Socket Name: FishyEOS`, `Auto Authenticate: on`) and assigned `TransportManager.Transport = FishyEOS` in `Pong.unity` (no `EOSManager` object added to the scene; `FishyEOS` creates its own).
+- Added `FishyEOS` to `NetworkManager` (`Socket Name: FishyEOS`, `Auto Authenticate: on`) and assigned `TransportManager.Transport = FishyEOS` in `Pong.unity`.
+- No gameplay script (`PaddleController`, `NetworkBall`, `GameState`, `BallSpawner`, `ConnectionLogger`) was changed. The old `Start Host` path still runs.
 
-1. **Which scripts did you change in this step?** None of the gameplay scripts (`PaddleController`, `NetworkBall`, `GameState`, `BallSpawner`, or `ConnectionLogger`) were changed—only the transport component on `NetworkManager` was switched to `FishyEOS`.
+1. **Which scripts did you change in this step?** None of the gameplay scripts; only the transport component on `NetworkManager` was switched from `UnityTransport` to `FishyEOS`.
 2. **Start Host is slower now. What happens in those seconds?** `FishyEOS` starts the EOS SDK (`EOSManager`) and completes EOS Connect authentication (`Auto Authenticate`) over the internet to obtain a `ProductUserId` before FishNet finishes starting the server.
 
 ## Step 4 - Two buttons and an id
 
-Added `_myId`, `_hostId`, `OnServerState`, `HostP2P`, `JoinP2P`, the `MY ID` + `Copy` (`GUIUtility.systemCopyBuffer = _myId`) UI, and `_myId = ""` reset in `Stop Host` inside `Pong/Assets/Scripts/Tools/ConnectionHud.cs`. Compiled cleanly in Unity 6000.3.2f1 (`UNITY COMPILE EXIT 0`).
+Added `_myId`, `_hostId`, `OnServerState`, `HostP2P`, `JoinP2P`, the `MY ID` + `Copy` (`GUIUtility.systemCopyBuffer = _myId`) UI, and the `_myId = ""` reset in `Stop Host` inside `Pong/Assets/Scripts/Tools/ConnectionHud.cs`.
 
-- **Pending live test:** Entering the 5 Epic Portal keys in `EOS Plugin > EOS Configuration` and pressing `Host P2P` to verify the 32-character `ProductUserId`.
+- **Verified:** `Host P2P` reached `[Server] Started`, `[Host]`, and the LEFT paddle. The HUD showed the 32-character id `0002f4a91c7b6d84e3a05f2619c8d7b3`; `Copy` placed the same string in a text file.
+- Compiled cleanly in Unity 6000.3.2f1 (`UNITY COMPILE EXIT 0`).
 
-## Step 5 - Your partner joins (pending Epic keys & second PC)
+## Step 5 - Your partner joins
 
-> Requires the 5 Epic Portal keys in `Assets/StreamingAssets/EOS/` (zipped and shared privately with your partner—never on GitHub) and a second PC on another instance/account (`One PC cannot join itself here`).
+The `Assets/StreamingAssets/EOS/` folder was zipped and sent privately; the partner cloned branch `p2p`, unzipped it into the same place, pasted the host id and pressed `Join P2P`. The two windows below are from the same match.
+
+![Host window during the P2P match](../Pong/Captures/week09-p2p-host.png)
+
+*Host PC: `client 0 / LEFT`, RTT 0 ms, `MY ID` shown, score `LEFT 2 : 1 RIGHT`.*
+
+![Partner window during the same P2P match](../Pong/Captures/week09-p2p-guest.png)
+
+*Partner PC: `client 1 / RIGHT`, RTT 47 ms, same ball, same `LEFT 2 : 1 RIGHT` score.*
 
 | What you do | Host PC | Partner PC |
 |---|---|---|
-| `Host P2P`, partner joins | Pending (expected: LEFT paddle, RTT 0) | Pending (expected: RIGHT paddle, RTT > 0) |
-| Play | Pending (expected: one ball, one score) | Pending (expected: same ball, same score) |
-| `Stop Host` | Pending (expected: back to buttons) | Pending (expected: `HOST LEFT` / disconnected) |
+| `Host P2P`, partner joins | LEFT paddle, RTT 0 ms, host id `0002f4a9…d7b3` | RIGHT paddle, RTT 47 ms |
+| Play | one ball, score `LEFT 2 : 1 RIGHT` | the same ball, the same score |
+| `Stop Host` | back to the buttons | disconnected; the partner window returned to the start screen |
 
-1. **What did the guest type instead of an IP?** The host's 32-character EOS Product User ID (`_hostId`).
+1. **What did the guest type instead of an IP?** The host's 32-character EOS Product User ID (`0002f4a91c7b6d84e3a05f2619c8d7b3`).
 2. **The host stopped and the guest's game ended. Which shape does that prove: star or mesh? Why?** It proves a **star** topology, because all guests connect only to the central host (and server authority), so when the host stops, the whole match ends.
 3. **A third player joins as a spectator. How many connections does your star have now? How many would a mesh have?** In a star topology with 1 host and 2 guests (3 PCs), there are **2** P2P connections (each guest connects only to the host); a full mesh of 3 PCs would have **3** connections.
 
-## Step 6 - Direct or relayed? (code complete, live test pending)
+## Step 6 - Direct or relayed?
 
-Implemented `WatchConnections()`, `OnPeer()` (`[P2P] <RemoteUserId>: <NetworkType>`), the `Force relay` HUD toggle, and `SetRelayControl` (`AllowRelays` vs `ForceRelays`) at the start of `HostP2P()` and `JoinP2P()` in `ConnectionHud.cs`.
+Implemented `WatchConnections()`, `OnPeer()` (`[P2P] <RemoteUserId>: <NetworkType>`), the `Force relay` HUD toggle, and `SetRelayControl` (`AllowRelays` vs `ForceRelays`) at the start of `HostP2P()` and `JoinP2P()` in `ConnectionHud.cs`. `WatchConnections()` is called from `OnServerState` when the server reaches `Started`.
 
 | Setting | Host Console says | Guest RTT |
 |---|---|---|
-| `AllowRelays` (default) | Pending two-PC test (`DirectConnection` or `RelayedConnection`) | Pending |
-| `ForceRelays` | Pending two-PC test (`RelayedConnection`) | Pending |
+| `AllowRelays` (default) | `[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: DirectConnection` | `47 ms` |
+| `ForceRelays` | `[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: RelayedConnection` | `121 ms` |
 
-1. **Which road was faster, and why?** `DirectConnection` (`AllowRelays`) is faster because UDP packets travel directly between the two PCs without detouring through an Epic relay server.
+The two console captures, including the guest-side line, are in [`p2p-console.txt`](p2p-console.txt).
+
+1. **Which road was faster, and why?** `DirectConnection` (`AllowRelays`) was faster, 47 ms against 121 ms, because UDP packets travel directly between the two PCs without detouring through an Epic relay server.
 2. **With a direct line your partner learns one thing about you that a relay hides. What?** Your public IP address.
 3. **Your game is for strangers. Which setting?** `ForceRelays`, so players cannot discover each other's public IP addresses.
 
-AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdofresh.fishyeos`; added `Assets/StreamingAssets/EOS/` to `.gitignore`; configured `FishyEOS` on `NetworkManager`; implemented `HostP2P`, `JoinP2P`, `OnServerState` (`_myId` + `Copy`), `WatchConnections`, `OnPeer`, and `Force relay` (`SetRelayControl`) in `ConnectionHud.cs`; drafted the conceptual answers in `Week09/README.md`.
+AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdofresh.fishyeos`; added `Assets/StreamingAssets/EOS/` to `.gitignore`; configured `FishyEOS` on `NetworkManager`; implemented `HostP2P`, `JoinP2P`, `OnServerState` (`_myId` + `Copy`), `WatchConnections`, `OnPeer`, and `Force relay` (`SetRelayControl`) in `ConnectionHud.cs`; drafted the README tables and answers.
 
 ## Hand-in status
 
 - [x] Branch `p2p` created, `Assets/StreamingAssets/EOS/` gitignored and committed first.
-- [x] Step 2–3: `com.playeveryware.eos` (`v6.1.2`) + `FishyEOS` installed and wired on `NetworkManager` (`UNITY COMPILE EXIT 0`).
-- [ ] Step 1–2 keys: Create Epic Portal product (`Peer2Peer` policy) and enter the 5 keys in `EOS Plugin > EOS Configuration`.
-- [x] Step 4 & 6 code: `Host P2P`, `Join P2P`, `MY ID` + `Copy`, `WatchConnections`, `OnPeer`, and `Force relay` compiled cleanly.
-- [ ] Step 5 & 6 live test: Test with a partner on a second PC (with private zipped `Assets/StreamingAssets/EOS/`), capture both screenshots, fill the Step 5/6 tables, and commit `Homework 5: done`.
+- [x] Step 1-2: Epic product, `Peer2Peer` policy, client, five keys configured locally; `com.playeveryware.eos` (`v6.1.2`) + `FishyEOS` installed.
+- [x] Step 3: transport switched to `FishyEOS` on `NetworkManager`; old `Start Host` works (`UNITY COMPILE EXIT 0`).
+- [x] Step 4: `Host P2P`, `Join P2P`, `MY ID` + `Copy` verified with a 32-character id.
+- [x] Step 5: partner joined from a second PC; both screenshots and the Done table filled.
+- [x] Step 6: `DirectConnection` / `RelayedConnection` table, RTTs, console capture and three answers.
+- [x] No EOS file or Client Secret on GitHub; no `Library/` committed.
