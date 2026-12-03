@@ -94,4 +94,4 @@ Updated `Pong/Assets/Scripts/Tools/ConnectionHud.cs` with `_joinCode`, `_relayCo
 - [x] Step 3: host `C`, `X`, `T`, `G`, `Speed 40` verified; guest screenshot captured and questions answered (`Homework 3: host cheats work`).
 - [x] Step 4: `Multiplayer Services` + `FishyUnityTransport` installed, `UnityTransport` wired on Port 7770 (`Homework 3: UnityTransport`).
 - [x] Step 5 & 6: `RelayLink.cs` and `ConnectionHud.cs` Relay UI implemented, linked to Unity Cloud Relay, and verified live (`8NLCF6`) between host and guest (`Homework 3: join code`).
-- [x] Step 7: partner connection card filled for the two-network Relay test with Can (Home Wi-Fi ↔ School network, connected first try; exact guest RTT/screenshot from that session not recorded) (`Homework 3: done`).
+- [x] Step 7: partner connection card filled for the two-network Relay test with Can (Home Wi-Fi ↔ School network, connected first try; exact guest RTT from that session not recorded) (`Homework 3: done`).

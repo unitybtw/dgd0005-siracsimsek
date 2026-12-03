@@ -4,6 +4,8 @@ Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release ti
 
 Each player owns one spawned paddle and sends only an input axis to its owner-only ServerRpc at 30 Hz. The server rejects NaN and spectator input, clamps the axis to [-1, 1], accepts at most one input per paddle inside a 30 ms window, enforces a 1 s serve rate limit (`TOO FAST` `TargetRpc` refusal), and moves/clamps the paddle at 8 units/s. Paddle and ball NetworkTransforms both have Client Authoritative off and send the server's position back to everybody, including the owner. The server also decides ball simulation, serve and score; extra clients spectate.
 
+**Homework 5 (Week 9, branch `p2p`):** [Week09/README.md](Week09/README.md) covers the FishyEOS transport, `Host P2P` / `Join P2P` with the 32-character Product User ID, the partner join from a second PC, and the direct-vs-relayed connection table.
+
 **Homework 3 (Week 6):** [Week06/README.md](Week06/README.md) covers guest vs. host cheats (`C`, `X`, `T`, `G` score edit, `Speed 40`), the 1 s per-paddle serve rate limit (`TargetRefused`), `UnityTransport` + `RelayLink.cs`, `Host via Relay` / `Join via Relay` join codes, and the two-network Relay connection card with Can (Home Wi-Fi ↔ School network).
 
 **Week 5:** [Week05/README.md](Week05/README.md) adds the listen-host path: one **Start Host** click starts the server and joins it as client 0, **Stop Host** stops the client then the server, `ConnectionLogger` prints the `[Host]` line, and the HUD shows `Paddles in All` so the duplicate-registration bug is visible.
