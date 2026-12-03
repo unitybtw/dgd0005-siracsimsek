@@ -39,3 +39,4 @@ RTT shown in the partner HUD during the rally: 121 ms.
 
 === Partner PC after the host stopped ===
 [Client] Stopped
+[Client] Flash: HOST LEFT

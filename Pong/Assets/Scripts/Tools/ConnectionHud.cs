@@ -25,6 +25,7 @@ public class ConnectionHud : MonoBehaviour
     private string _myId = "";
     private string _hostId = "";
     private bool _forceRelay;
+    private bool _clientWasStarted;
     private ulong _peerNotifyHandle;
     private double serverIn, serverOut, clientIn, clientOut;
     public double ServerOutBytesPerSecond => serverOut;
@@ -42,6 +43,8 @@ public class ConnectionHud : MonoBehaviour
         sampleAt = Time.unscaledTime;
         if (manager != null)
             manager.ServerManager.OnServerConnectionState += OnServerState;
+        if (manager != null)
+            manager.ClientManager.OnClientConnectionState += OnClientState;
         if (manager != null && manager.StatisticsManager.TryGetNetworkTrafficStatistics(out statistics))
             statistics.OnNetworkTraffic += Traffic;
     }
@@ -251,6 +254,19 @@ public class ConnectionHud : MonoBehaviour
             _myId = "";
         }
     }
+    private void OnClientState(ClientConnectionStateArgs args)
+    {
+        if (args.ConnectionState == LocalConnectionState.Started)
+        {
+            _clientWasStarted = true;
+        }
+        else if (args.ConnectionState == LocalConnectionState.Stopped && _clientWasStarted)
+        {
+            _clientWasStarted = false;
+            if (manager != null && !manager.ServerManager.Started)
+                Flash("HOST LEFT");
+        }
+    }
     private void WatchConnections()
     {
         var p2p = FishNet.Plugins.FishyEOS.Util.EOS.GetCachedP2PInterface();
@@ -293,14 +309,18 @@ public class ConnectionHud : MonoBehaviour
     {
         string id = (_hostId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(id)) return;
+        var eos = manager.TransportManager.Transport as FishyEOS;
+        if (eos == null) return;
         ApplyRelayControl();
-        manager.TransportManager.Transport.SetClientAddress(id);
+        // FishyEOS.SetClientAddress is a no-op; the transport reads RemoteProductUserId.
+        eos.RemoteProductUserId = id;
         manager.ClientManager.StartConnection();
     }
     private void OnDestroy()
     {
         UnwatchConnections();
         if (manager != null) manager.ServerManager.OnServerConnectionState -= OnServerState;
+        if (manager != null) manager.ClientManager.OnClientConnectionState -= OnClientState;
         if (statistics != null) statistics.OnNetworkTraffic -= Traffic;
         EditingAddress = false;
         flashes.Clear();

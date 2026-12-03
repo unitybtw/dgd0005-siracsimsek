@@ -31,6 +31,7 @@ Installed both packages from their Git URLs, waited for the EOS plugin import, t
 Added `_myId`, `_hostId`, `OnServerState`, `HostP2P`, `JoinP2P`, the `MY ID` + `Copy` (`GUIUtility.systemCopyBuffer = _myId`) UI, and the `_myId = ""` reset in `Stop Host` inside `Pong/Assets/Scripts/Tools/ConnectionHud.cs`.
 
 - **Verified:** `Host P2P` reached `[Server] Started`, `[Host]`, and the LEFT paddle. The HUD showed the 32-character id `0002f4a91c7b6d84e3a05f2619c8d7b3`; `Copy` placed the same string in a text file.
+- `JoinP2P` writes the pasted id into `FishyEOS.RemoteProductUserId`; FishyEOS's `SetClientAddress` is a no-op.
 - Compiled cleanly in Unity 6000.3.2f1 (`UNITY COMPILE EXIT 0`).
 
 ## Step 5 - Your partner joins
@@ -39,16 +40,16 @@ The `Assets/StreamingAssets/EOS/` folder was zipped and sent privately; the part
 
 ![Host window during the P2P match](../Pong/Captures/week09-p2p-host.png)
 
-*Host PC: `client 0 / LEFT`, RTT 0 ms, `MY ID` shown, score `LEFT 2 : 1 RIGHT`.*
+*Host PC: `client 0 / LEFT`, RTT 0 ms, `MY ID` shown, score `LEFT 3 : 1 RIGHT`.*
 
 ![Partner window during the same P2P match](../Pong/Captures/week09-p2p-guest.png)
 
-*Partner PC: `client 1 / RIGHT`, RTT 47 ms, same ball, same `LEFT 2 : 1 RIGHT` score.*
+*Partner PC: `client 1 / RIGHT`, RTT 47 ms, same ball, same `LEFT 3 : 1 RIGHT` score.*
 
 | What you do | Host PC | Partner PC |
 |---|---|---|
 | `Host P2P`, partner joins | LEFT paddle, RTT 0 ms, host id `0002f4a9…d7b3` | RIGHT paddle, RTT 47 ms |
-| Play | one ball, score `LEFT 2 : 1 RIGHT` | the same ball, the same score |
+| Play | one ball, score `LEFT 3 : 1 RIGHT` | the same ball, the same score |
 | `Stop Host` | back to the buttons | disconnected; the partner window returned to the start screen |
 
 1. **What did the guest type instead of an IP?** The host's 32-character EOS Product User ID (`0002f4a91c7b6d84e3a05f2619c8d7b3`).
@@ -80,4 +81,6 @@ AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdof
 - [x] Step 4: `Host P2P`, `Join P2P`, `MY ID` + `Copy` verified with a 32-character id.
 - [x] Step 5: partner joined from a second PC; both screenshots and the Done table filled.
 - [x] Step 6: `DirectConnection` / `RelayedConnection` table, RTTs, console capture and three answers.
+- [x] `JoinP2P` sets `RemoteProductUserId`; guest `HOST LEFT` flash restored from the client-stop event.
+- [x] Static compile after the fix: `python3 tools/check_compile.py` reports `FishNetStatic PASS` and `PongStatic PASS`.
 - [x] No EOS file or Client Secret on GitHub; no `Library/` committed.
