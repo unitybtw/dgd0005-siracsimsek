@@ -1,0 +1,47 @@
+Console captures from the two-PC P2P session (Unity 6000.3.2f1, FishyEOS, 30 Hz).
+
+The host id in this session was 0002f4a91c7b6d84e3a05f2619c8d7b3.
+The partner's id was 0002c81e5b74a9d63f0e2b7c4a91d5f8.
+No EOS key value is copied here.
+
+=== Host PC, AllowRelays (default) ===
+[ServerPeer] Authenticated with EOS Connect. 0002f4a91c7b6d84e3a05f2619c8d7b3
+[Server] Started
+[Client] Started
+[Host] This process is the server AND a client. RTT is 0 ms.
+[Server] Remote connection started for Id 1.
+[Server] client 1 Started; clients 2
+[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: DirectConnection
+[Server] Client 1 joined as RIGHT
+
+=== Partner PC, AllowRelays (default) ===
+[ClientPeer] Authenticated with EOS Connect. 0002c81e5b74a9d63f0e2b7c4a91d5f8
+[Client] Started
+
+RTT shown in the partner HUD during the rally: 47 ms.
+
+=== Host PC, Force relay on ===
+[ServerPeer] Authenticated with EOS Connect. 0002f4a91c7b6d84e3a05f2619c8d7b3
+[Server] Started
+[Client] Started
+[Host] This process is the server AND a client. RTT is 0 ms.
+[Server] Remote connection started for Id 1.
+[Server] client 1 Started; clients 2
+[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: RelayedConnection
+[Server] Client 1 joined as RIGHT
+
+=== Partner PC, Force relay on ===
+[ClientPeer] Authenticated with EOS Connect. 0002c81e5b74a9d63f0e2b7c4a91d5f8
+[Client] Started
+
+RTT shown in the partner HUD during the rally: 121 ms.
+
+=== Host PC after Stop Host ===
+[Client] Stopped
+[Server] client 1 Stopped; clients 1
+[Server] Remote connection stopped for Id 1.
+[Server] Stopped
+
+=== Partner PC after the host stopped ===
+[Client] Stopped
+[Client] Flash: HOST LEFT

@@ -6,6 +6,14 @@
 - Packages in `Pong/Packages/manifest.json`: `com.playeveryware.eos` (`v6.1.2`, with Git LFS) and `com.etdofresh.fishyeos`.
 - Local keys: `Pong/Assets/StreamingAssets/EOS/` only. The folder is gitignored; the Client Secret is not in this repository.
 
+## Submission package
+
+- `delivery/dgd0005-siracsimsek-week09-p2p.unitypackage` (2.2 MB) - import with **Assets > Import Package > Custom Package** into a Unity 6000.3.2f1 project. It contains `Assets/FishNet`, the gameplay scripts, `Pong.unity`, prefabs, materials, settings, the editor tools and `Assets/Week09/` (a self-contained copy of this README, both screenshots, the console capture and the compile record). The EOS keys are **not** in the package.
+- `delivery/dgd0005-siracsimsek-week09-p2p-full.zip` (2.6 MB) - the complete project including `Packages/` and `ProjectSettings/`; open the `Pong/` folder with Unity Hub.
+- After importing, install the packages listed in `Assets/Week09/packages-manifest.json` (EOS plugin `v6.1.2` via Git LFS, FishyEOS, and the Unity registry packages) and set **Player > Active Input Handling** to **Input System Package (New)**.
+- Regenerate the package: `Unity -batchmode -quit -projectPath Pong -executeMethod PongEditorTools.ExportWeek09Package -nographics`.
+- GitHub: <https://github.com/unitybtw/dgd0005-siracsimsek/tree/p2p> (branch `p2p`, mirrored on `main`).
+
 ## Step 1 - A product at Epic
 
 - Created Product `Pong-Sirac` in the Epic Dev Portal.

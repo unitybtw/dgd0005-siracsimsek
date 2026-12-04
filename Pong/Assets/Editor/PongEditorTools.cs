@@ -102,5 +102,28 @@ public static class PongEditorTools
         AssetDatabase.ExportPackage("Assets", packagePath, ExportPackageOptions.Recurse | ExportPackageOptions.IncludeDependencies);
         Debug.Log("[Pong] Exported package to: " + packagePath);
     }
+    [MenuItem("Pong/Export Week 9 package")]
+    public static void ExportWeek09Package()
+    {
+        string deliveryDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../delivery"));
+        Directory.CreateDirectory(deliveryDir);
+        string packagePath = Path.Combine(deliveryDir, "dgd0005-siracsimsek-week09-p2p.unitypackage");
+        // Explicit list: skips Assets/Resources performance-test leftovers, .DS_Store and any
+        // local Assets/StreamingAssets/EOS keys, which must never leave this machine.
+        string[] assets =
+        {
+            "Assets/DefaultPrefabObjects.asset",
+            "Assets/Editor",
+            "Assets/FishNet",
+            "Assets/Materials",
+            "Assets/Prefabs",
+            "Assets/Scenes",
+            "Assets/Scripts",
+            "Assets/Settings",
+            "Assets/Week09",
+        };
+        AssetDatabase.ExportPackage(assets, packagePath, ExportPackageOptions.Recurse);
+        Debug.Log("[Pong] Exported Week 9 package to: " + packagePath);
+    }
 }
 
