@@ -1,6 +1,6 @@
 # Pong - Week 9 P2P (FishyEOS) assignment
 
-Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains for the `main` branch, which keeps the Week 6 `FishyUnityTransport` + Unity Relay version. The Week 6 sections below are historical.
+Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains in the HUD for the Week 6 path. The Week 6 sections below are historical. `main` is kept in sync with `p2p` so the default branch shows the same submission; the graded branch is `p2p`.
 
 Each player owns one spawned paddle and sends only an input axis to its owner-only ServerRpc at 30 Hz. The server rejects NaN and spectator input, clamps the axis to [-1, 1], accepts at most one input per paddle inside a 30 ms window, enforces a 1 s serve rate limit (`TOO FAST` `TargetRpc` refusal), and moves/clamps the paddle at 8 units/s. Paddle and ball NetworkTransforms both have Client Authoritative off and send the server's position back to everybody, including the owner. The server also decides ball simulation, serve and score; extra clients spectate.
 
@@ -21,7 +21,7 @@ Each player owns one spawned paddle and sends only an input axis to its owner-on
 
 Two active players are required to serve. The ball starts grey; the LEFT player serves first. A goal gives the conceding side the next serve. Disconnecting a player pauses the rally and preserves the score while the server remains running. Reconnecting claims the first free side; existing spectators remain spectators.
 
-## Week 6 Relay run (main branch, historical)
+## Week 6 Relay run (historical)
 
 1. In Unity Hub, add `Pong/`, select 6000.3.2f1, open it, let packages/scripts import, then open `Assets/Scenes/Pong.unity`.
 2. Press Play on the host laptop and click **Start Host** (local/LAN) or **Host via Relay** (prints a 6-character `JOIN CODE`); host receives LEFT.
@@ -30,7 +30,7 @@ Two active players are required to serve. The ball starts grey; the LEFT player 
 ## Project contents
 
 - `Pong/Assets/Scripts/Starter/`: the supplied local game; the original `Starter 2/` files remain untouched. The project copy of Court uses a shared material/property block to avoid allocating a material for every repaint.
-- `Pong/Assets/Scripts/Network/`: ConnectionLogger, PaddleController, NetworkBall, BallSpawner, GameState and RelayLink. `NetworkManager` on this branch uses the `FishyEOS` transport; the `UnityTransport`/Relay path remains on `main`.
+- `Pong/Assets/Scripts/Network/`: ConnectionLogger, PaddleController, NetworkBall, BallSpawner, GameState and RelayLink. `NetworkManager` uses the `FishyEOS` transport on this branch; the `UnityTransport`/Relay path is Week 6 history.
 - `Pong/Assets/Scripts/Tools/`: replacement ConnectionHud (Start Host / Stop Host, Host P2P / Join P2P, `MY ID` + `Copy`, Force relay, and the Week 6 Relay join-code UI) and ServerBootstrap, because the course Tools folder was not supplied.
 - `Pong/Assets/Editor/PongProjectSetup.cs`: creates the local and network scenes, paddle/ball prefabs, manager, references and build scene on first successful Editor import. The menu **Pong > Create missing scenes and prefabs** can also run it. It preserves an existing Pong scene.
 - `Week09/README.md`: Homework 5 (Week 9) FishyEOS P2P answers, partner screenshots, direct/relayed table and hand-in status.
@@ -98,7 +98,7 @@ Every gameplay mechanic, network flow, and replication feature required by the h
 
 ## Dependencies and source
 
-FishNet is vendored under `Pong/Assets/FishNet/` from [the official 4.7.3 tag](https://github.com/FirstGearGames/FishNet/tree/4.7.3). Its upstream package metadata and FISHNET_VERSION constant still say 4.7.2; they have been left unchanged. The release title is [4.7.3R](https://github.com/FirstGearGames/FishNet/releases/tag/4.7.3). Its included license files apply. Unity packages are pinned in `Packages/manifest.json`, including Multiplayer Play Mode 2.0.2, Multiplayer Services 2.0.0, FishyUnityTransport, Input System 1.20.1, URP 17.3.0, `com.playeveryware.eos` 6.1.2 and `com.etdofresh.fishyeos` (branch `p2p`).
+FishNet is vendored under `Pong/Assets/FishNet/` from [the official 4.7.3 tag](https://github.com/FirstGearGames/FishNet/tree/4.7.3). Its upstream package metadata and FISHNET_VERSION constant still say 4.7.2; they have been left unchanged. The release title is [4.7.3R](https://github.com/FirstGearGames/FishNet/releases/tag/4.7.3). Its included license files apply. Unity packages are pinned in `Packages/manifest.json`, including Multiplayer Play Mode 2.0.2, Multiplayer Services 2.0.0, FishyUnityTransport, Input System 1.20.1, URP 17.3.0, `com.playeveryware.eos` 6.1.2 and `com.etdofresh.fishyeos` (Homework 5).
 
 Week 3 originally used client-authoritative paddles. Homework 2 replaces that authority with the server input path described above. The old 10/30/60 Hz measurements remain historical Week 3 evidence; they are not measurements of the current input RPCs and forced idle snapshots. The required two-laptop/hotspot work from Week 3 still needs physical hardware.
 
