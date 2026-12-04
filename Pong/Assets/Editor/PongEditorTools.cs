@@ -93,37 +93,31 @@ public static class PongEditorTools
             throw new InvalidOperationException("Pong QA build failed: " + result.summary.result);
         Debug.Log("[Pong] QA build succeeded.");
     }
+    // Explicit list: skips Assets/Resources performance-test leftovers, .DS_Store and any
+    // local Assets/StreamingAssets/EOS keys, which must never leave this machine.
+    private static readonly string[] PackageAssets =
+    {
+        "Assets/DefaultPrefabObjects.asset",
+        "Assets/Editor",
+        "Assets/FishNet",
+        "Assets/Materials",
+        "Assets/Prefabs",
+        "Assets/Scenes",
+        "Assets/Scripts",
+        "Assets/Settings",
+        "Assets/Week09",
+    };
     [MenuItem("Pong/Export unitypackage")]
-    public static void ExportPackage()
-    {
-        string deliveryDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../delivery"));
-        Directory.CreateDirectory(deliveryDir);
-        string packagePath = Path.Combine(deliveryDir, "dgd0005-siracsimsek.unitypackage");
-        AssetDatabase.ExportPackage("Assets", packagePath, ExportPackageOptions.Recurse | ExportPackageOptions.IncludeDependencies);
-        Debug.Log("[Pong] Exported package to: " + packagePath);
-    }
+    public static void ExportPackage() => Export("dgd0005-siracsimsek.unitypackage");
     [MenuItem("Pong/Export Week 9 package")]
-    public static void ExportWeek09Package()
+    public static void ExportWeek09Package() => Export("dgd0005-siracsimsek-week09-p2p.unitypackage");
+    private static void Export(string fileName)
     {
         string deliveryDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../delivery"));
         Directory.CreateDirectory(deliveryDir);
-        string packagePath = Path.Combine(deliveryDir, "dgd0005-siracsimsek-week09-p2p.unitypackage");
-        // Explicit list: skips Assets/Resources performance-test leftovers, .DS_Store and any
-        // local Assets/StreamingAssets/EOS keys, which must never leave this machine.
-        string[] assets =
-        {
-            "Assets/DefaultPrefabObjects.asset",
-            "Assets/Editor",
-            "Assets/FishNet",
-            "Assets/Materials",
-            "Assets/Prefabs",
-            "Assets/Scenes",
-            "Assets/Scripts",
-            "Assets/Settings",
-            "Assets/Week09",
-        };
-        AssetDatabase.ExportPackage(assets, packagePath, ExportPackageOptions.Recurse);
-        Debug.Log("[Pong] Exported Week 9 package to: " + packagePath);
+        string packagePath = Path.Combine(deliveryDir, fileName);
+        AssetDatabase.ExportPackage(PackageAssets, packagePath, ExportPackageOptions.Recurse);
+        Debug.Log("[Pong] Exported package to: " + packagePath);
     }
 }
 
