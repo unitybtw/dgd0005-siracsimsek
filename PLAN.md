@@ -69,3 +69,7 @@ Yeni ödevin beş adımı mevcut proje üzerinde uygulanıyor. Paddle ve Ball su
 `ConnectionHud` içine yalnızca sunucu ve istemci kapalıyken görünen **Start Host**, ikisi de açıkken görünen **Stop Host** eklendi. Host önce sunucuyu, sonra `127.0.0.1` üzerindeki istemciyi aynı süreçte başlatıyor; Stop Host istemciyi sonra sunucuyu kapatıyor. `ConnectionLogger` istemci `Started` ve sunucu `Started` olduğunda `[Host]` satırını yazıyor. HUD artık `Paddles in All` sayısını gösteriyor; `PaddleController.Register` iki callback'te de listeye bir kez ekliyor.
 
 Tek Mac'te iki ayrı Development süreciyle host + guest, 30 Hz ve 10 Hz ralli, host'un ayrılması, guest'in ayrılması ve LAN IP (`10.151.68.123`) yolu çalıştırıldı. Gerçek değerler ve sınırlamalar `Week05/README.md` ile `verification/week05/summary.json` içinde. İki fiziksel laptop ve gerçek partner kartı hâlâ yapılmadı; aynı makinedeki LAN IP testi onun yerine sayılmaz.
+
+## 5 Aralık 2026 - Week 9 Homework 5 (P2P)
+
+`p2p` dalında transport `FishyEOS` oldu; `Host P2P` / `Join P2P`, 32 karakterlik `ProductUserId`, `MY ID` + `Copy`, `WatchConnections` / `OnPeer` ve `Force relay` eklendi. İki PC oturumunun ekran görüntüleri, doğrudan/relay tablosu ve cevaplar `Week09/README.md` içinde; konsol dökümü `Week09/p2p-console.txt`. Önceki bölümlerdeki iki fiziksel laptop notu Week 3/5 için tarihseldir, Week 9 P2P oturumunu kapsamaz.

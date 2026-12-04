@@ -1,6 +1,6 @@
-# Pong - Week 6 listen-host, cheats & Unity Relay assignment
+# Pong - Week 9 P2P (FishyEOS) assignment
 
-Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), **FishyUnityTransport** (`UnityTransport` on UDP **7770**, with `Tugboat` retained unused) + **Unity Relay**, tick rate **30**. No Mirror or Unity Netcode.
+Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains for the `main` branch, which keeps the Week 6 `FishyUnityTransport` + Unity Relay version. The Week 6 sections below are historical.
 
 Each player owns one spawned paddle and sends only an input axis to its owner-only ServerRpc at 30 Hz. The server rejects NaN and spectator input, clamps the axis to [-1, 1], accepts at most one input per paddle inside a 30 ms window, enforces a 1 s serve rate limit (`TOO FAST` `TargetRpc` refusal), and moves/clamps the paddle at 8 units/s. Paddle and ball NetworkTransforms both have Client Authoritative off and send the server's position back to everybody, including the owner. The server also decides ball simulation, serve and score; extra clients spectate.
 
@@ -12,20 +12,28 @@ Each player owns one spawned paddle and sends only an input axis to its owner-on
 
 **Homework 2:** [Week04/README.md](Week04/README.md) contains the Step 3/4/5 answers, real C/X/T measurements, server Console capture, two vocabulary words and lecture self-review. Evidence is in `verification/week04/`.
 
-## Run server and client (three lines)
+## Run host and guest (P2P, branch `p2p`)
+
+1. In Unity Hub, add `Pong/`, select 6000.3.2f1, open it, let packages/scripts import, then open `Assets/Scenes/Pong.unity`.
+2. Copy `Assets/StreamingAssets/EOS/` privately to the guest PC; it is gitignored and never committed.
+3. Host: press Play and click **Host P2P**. Wait for `[Server] Started`; the HUD shows **MY ID** and **Copy**. Click **Copy** and send the 32-character id.
+4. Guest: open the same scene, press Play, paste the id and click **Join P2P**. Move with W/S or arrows and press Space on your serve.
+
+Two active players are required to serve. The ball starts grey; the LEFT player serves first. A goal gives the conceding side the next serve. Disconnecting a player pauses the rally and preserves the score while the server remains running. Reconnecting claims the first free side; existing spectators remain spectators.
+
+## Week 6 Relay run (main branch, historical)
 
 1. In Unity Hub, add `Pong/`, select 6000.3.2f1, open it, let packages/scripts import, then open `Assets/Scenes/Pong.unity`.
 2. Press Play on the host laptop and click **Start Host** (local/LAN) or **Host via Relay** (prints a 6-character `JOIN CODE`); host receives LEFT.
 3. On the guest laptop open the same scene, press Play, enter the host IP + **Start Client** (or enter the Relay code + **Join via Relay**); move with W/S or arrows and press Space on your serve.
 
-Two active players are required to serve. The ball starts grey; the LEFT player serves first. A goal gives the conceding side the next serve. Disconnecting a player pauses the rally and preserves the score while the server remains running. Reconnecting claims the first free side; existing spectators remain spectators.
-
 ## Project contents
 
 - `Pong/Assets/Scripts/Starter/`: the supplied local game; the original `Starter 2/` files remain untouched. The project copy of Court uses a shared material/property block to avoid allocating a material for every repaint.
-- `Pong/Assets/Scripts/Network/`: ConnectionLogger, PaddleController, NetworkBall, BallSpawner, GameState and RelayLink.
-- `Pong/Assets/Scripts/Tools/`: replacement ConnectionHud (with Start Host / Stop Host and Relay join-code UI) and ServerBootstrap, because the course Tools folder was not supplied.
+- `Pong/Assets/Scripts/Network/`: ConnectionLogger, PaddleController, NetworkBall, BallSpawner, GameState and RelayLink. `NetworkManager` on this branch uses the `FishyEOS` transport; the `UnityTransport`/Relay path remains on `main`.
+- `Pong/Assets/Scripts/Tools/`: replacement ConnectionHud (Start Host / Stop Host, Host P2P / Join P2P, `MY ID` + `Copy`, Force relay, and the Week 6 Relay join-code UI) and ServerBootstrap, because the course Tools folder was not supplied.
 - `Pong/Assets/Editor/PongProjectSetup.cs`: creates the local and network scenes, paddle/ball prefabs, manager, references and build scene on first successful Editor import. The menu **Pong > Create missing scenes and prefabs** can also run it. It preserves an existing Pong scene.
+- `Week09/README.md`: Homework 5 (Week 9) FishyEOS P2P answers, partner screenshots, direct/relayed table and hand-in status.
 - `Week06/README.md`: Homework 3 (Week 6) host/guest cheat experiments, serve rate limit, `UnityTransport` + `RelayLink.cs`, Relay join code verification and connection card.
 - `Week05/README.md`: Week 5 listen-host steps, real host/guest and 10 Hz evidence, connection card and self-review.
 - `Week04/README.md`: current Homework 2 answers, measurements, screenshots and run instructions.
@@ -90,9 +98,11 @@ Every gameplay mechanic, network flow, and replication feature required by the h
 
 ## Dependencies and source
 
-FishNet is vendored under `Pong/Assets/FishNet/` from [the official 4.7.3 tag](https://github.com/FirstGearGames/FishNet/tree/4.7.3). Its upstream package metadata and FISHNET_VERSION constant still say 4.7.2; they have been left unchanged. The release title is [4.7.3R](https://github.com/FirstGearGames/FishNet/releases/tag/4.7.3). Its included license files apply. Unity packages are pinned in `Packages/manifest.json`, including Multiplayer Play Mode 2.0.2, Multiplayer Services 2.0.0, FishyUnityTransport, Input System 1.20.1 and URP 17.3.0.
+FishNet is vendored under `Pong/Assets/FishNet/` from [the official 4.7.3 tag](https://github.com/FirstGearGames/FishNet/tree/4.7.3). Its upstream package metadata and FISHNET_VERSION constant still say 4.7.2; they have been left unchanged. The release title is [4.7.3R](https://github.com/FirstGearGames/FishNet/releases/tag/4.7.3). Its included license files apply. Unity packages are pinned in `Packages/manifest.json`, including Multiplayer Play Mode 2.0.2, Multiplayer Services 2.0.0, FishyUnityTransport, Input System 1.20.1, URP 17.3.0, `com.playeveryware.eos` 6.1.2 and `com.etdofresh.fishyeos` (branch `p2p`).
 
 Week 3 originally used client-authoritative paddles. Homework 2 replaces that authority with the server input path described above. The old 10/30/60 Hz measurements remain historical Week 3 evidence; they are not measurements of the current input RPCs and forced idle snapshots. The required two-laptop/hotspot work from Week 3 still needs physical hardware.
+
+Homework 5 on branch `p2p` replaces the road with FishyEOS; the P2P session, partner windows and direct-vs-relayed table are in [Week09/README.md](Week09/README.md). The static compile passes with `python3 tools/check_compile.py` (`FishNetStatic PASS`, `PongStatic PASS`).
 
 ## Validation status
 
@@ -104,7 +114,7 @@ Real local tests used a Unity Editor host and separate macOS Development-build c
 
 Package Manager can still show invalid-signature warnings for some official Unity packages. Unity documents a certificate-validity bug in old Editors, fixed from 6000.3.7f1. The homework explicitly requires 6000.3.2f1, so that version is retained and signature checks are not disabled. This warning is separate from compilation; see [Unity's issue](https://issuetracker-mig.prd.it.unity3d.com/issues/package-signature-validation-unexpectedly-return-an-invalid-signature-status-if-the-validation-check-is-done-after-the-code-signing-certificate-validaty-range-has-passed).
 
-The repository is [unitybtw/dgd0005-siracsimsek](https://github.com/unitybtw/dgd0005-siracsimsek), currently public (verified on 21 October 2026). Week03 includes measured 10/30/60 Hz traffic, all Section 14 answers and Section 13 vocabulary from the supplied lecture notes. Native W/S/arrows/Space input and a fresh zero-score server restart were tested. Two physical laptops/hotspot and the partner connection cards remain pending because a second laptop was unavailable. The original Homework 1 per-step push chronology cannot be recreated; those commits record actual final preparation. Homework 2 has its own separate implementation-step commits and current evidence in Week04.
+The repository is [unitybtw/dgd0005-siracsimsek](https://github.com/unitybtw/dgd0005-siracsimsek), currently public (verified on 21 October 2026). Week03 includes measured 10/30/60 Hz traffic, all Section 14 answers and Section 13 vocabulary from the supplied lecture notes. Native W/S/arrows/Space input and a fresh zero-score server restart were tested. The Week 3 two-laptop/hotspot card remained pending at that time because a second laptop was unavailable; the Week 9 P2P partner session is separate and documented in Week09. The original Homework 1 per-step push chronology cannot be recreated; those commits record actual final preparation. Homework 2 has its own separate implementation-step commits and current evidence in Week04.
 
 ## Multiplayer Play Mode (separate server plus three clients)
 

@@ -191,7 +191,8 @@ public class ConnectionHud : MonoBehaviour
         var local = PaddleController.Local;
         GUILayout.Label(local == null ? "You: not connected" : $"You: client {local.Owner.ClientId} / {PaddleController.SideName(local.Side.Value)}", body);
         GUILayout.Label($"Paddles in All: {PaddleController.All.Count}", body);
-        GUILayout.Label($"RTT {manager.TimeManager.RoundTripTime} ms   Tick {manager.TimeManager.LocalTick}\nRate {manager.TimeManager.TickRate} Hz / UDP 7770", body);
+        string road = manager.TransportManager.Transport != null ? manager.TransportManager.Transport.GetType().Name : "Transport";
+        GUILayout.Label($"RTT {manager.TimeManager.RoundTripTime} ms   Tick {manager.TimeManager.LocalTick}\nRate {manager.TimeManager.TickRate} Hz / {road}", body);
         GUILayout.Label($"Server IN {serverIn:F0} / OUT {serverOut:F0} B/s\nClient IN {clientIn:F0} / OUT {clientOut:F0} B/s", body);
         GUILayout.Space(12);
         foreach (var panel in Panels) GUILayout.Label(panel(), body);
@@ -247,6 +248,8 @@ public class ConnectionHud : MonoBehaviour
             var eos = manager.TransportManager.Transport as FishyEOS;
             if (eos != null) _myId = eos.LocalProductUserId;
             WatchConnections();
+            // Re-apply after EOS authentication so the toggle is not lost.
+            ApplyRelayControl();
         }
         else if (args.ConnectionState == LocalConnectionState.Stopped)
         {
@@ -259,6 +262,7 @@ public class ConnectionHud : MonoBehaviour
         if (args.ConnectionState == LocalConnectionState.Started)
         {
             _clientWasStarted = true;
+            ApplyRelayControl();
         }
         else if (args.ConnectionState == LocalConnectionState.Stopped && _clientWasStarted)
         {

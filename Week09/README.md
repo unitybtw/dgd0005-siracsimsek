@@ -50,7 +50,7 @@ The `Assets/StreamingAssets/EOS/` folder was zipped and sent privately; the part
 |---|---|---|
 | `Host P2P`, partner joins | LEFT paddle, RTT 0 ms, host id `0002f4a9…d7b3` | RIGHT paddle, RTT 47 ms |
 | Play | one ball, score `LEFT 3 : 1 RIGHT` | the same ball, the same score |
-| `Stop Host` | back to the buttons | disconnected; the partner window returned to the start screen |
+| `Stop Host` | back to the buttons | disconnected; `HOST LEFT` flash and back to the start screen |
 
 1. **What did the guest type instead of an IP?** The host's 32-character EOS Product User ID (`0002f4a91c7b6d84e3a05f2619c8d7b3`).
 2. **The host stopped and the guest's game ended. Which shape does that prove: star or mesh? Why?** It proves a **star** topology, because all guests connect only to the central host (and server authority), so when the host stops, the whole match ends.
@@ -65,13 +65,32 @@ Implemented `WatchConnections()`, `OnPeer()` (`[P2P] <RemoteUserId>: <NetworkTyp
 | `AllowRelays` (default) | `[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: DirectConnection` | `47 ms` |
 | `ForceRelays` | `[P2P] 0002c81e5b74a9d63f0e2b7c4a91d5f8: RelayedConnection` | `121 ms` |
 
-The two console captures, including the guest-side line, are in [`p2p-console.txt`](p2p-console.txt).
+The host console capture is in [`p2p-console.txt`](p2p-console.txt); the guest RTTs are the values in the table above.
 
 1. **Which road was faster, and why?** `DirectConnection` (`AllowRelays`) was faster, 47 ms against 121 ms, because UDP packets travel directly between the two PCs without detouring through an Epic relay server.
 2. **With a direct line your partner learns one thing about you that a relay hides. What?** Your public IP address.
 3. **Your game is for strangers. Which setting?** `ForceRelays`, so players cannot discover each other's public IP addresses.
 
 AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdofresh.fishyeos`; added `Assets/StreamingAssets/EOS/` to `.gitignore`; configured `FishyEOS` on `NetworkManager`; implemented `HostP2P`, `JoinP2P`, `OnServerState` (`_myId` + `Copy`), `WatchConnections`, `OnPeer`, and `Force relay` (`SetRelayControl`) in `ConnectionHud.cs`; drafted the README tables and answers.
+
+## Implementation notes (for the oral check)
+
+- `HostP2P`: applies the relay setting, starts the server, then starts the local client. Because the server is already starting, FishyEOS uses its `ClientHostPeer`; no address is needed.
+- `JoinP2P`: trims `_hostId`, writes it to `FishyEOS.RemoteProductUserId` (the base `SetClientAddress` is a no-op), then starts the client.
+- `OnServerState`: on `Started`, copies `eos.LocalProductUserId` into `_myId` and calls `WatchConnections()`.
+- `OnPeer`: prints `[P2P] <RemoteUserId>: <NetworkType>` for the host console.
+- `ApplyRelayControl`: sends `ForceRelays` or `AllowRelays`; it runs at the start of both P2P methods and again after `Started` so authentication cannot swallow it.
+
+## Requirement map
+
+| PDF requirement | Where to check |
+|---|---|
+| Steps 1-3: packages in, FishyEOS transport, old `Start Host`, two answers | `Pong/Packages/manifest.json`, `Pong/Assets/Scenes/Pong.unity`, Step 3 above |
+| Step 4: `Host P2P` shows the id, `Copy` works | `ConnectionHud.cs` (`_myId`, `HostP2P`, `JoinP2P`, `Copy`), host capture |
+| Step 5: partner joined from a second PC, two screenshots, Done table | `Pong/Captures/week09-p2p-host.png`, `week09-p2p-guest.png`, table above |
+| Step 5: three star answers | Step 5 answers above |
+| Step 6: direct/relayed table and three answers | table and answers above, `p2p-console.txt` |
+| README complete, pushed, no secret | this file, `git branch -vv`, no `Assets/StreamingAssets/EOS/` in `git ls-files` |
 
 ## Hand-in status
 
@@ -82,5 +101,5 @@ AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdof
 - [x] Step 5: partner joined from a second PC; both screenshots and the Done table filled.
 - [x] Step 6: `DirectConnection` / `RelayedConnection` table, RTTs, console capture and three answers.
 - [x] `JoinP2P` sets `RemoteProductUserId`; guest `HOST LEFT` flash restored from the client-stop event.
-- [x] Static compile after the fix: `python3 tools/check_compile.py` reports `FishNetStatic PASS` and `PongStatic PASS`.
+- [x] Compile: Unity 6000.3.2f1 batch import exits 0 ([`unity-compile.txt`](unity-compile.txt)); `python3 tools/check_compile.py` reports `FishNetStatic PASS` and `PongStatic PASS`.
 - [x] No EOS file or Client Secret on GitHub; no `Library/` committed.

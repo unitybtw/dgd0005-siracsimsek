@@ -1,0 +1,16 @@
+Unity 6000.3.2f1 batch-mode import/compile check (5 December 2026)
+
+Command:
+  /Applications/Unity/Hub/Editor/6000.3.2f1/Unity.app/Contents/MacOS/Unity \
+    -batchmode -quit -projectPath Pong \
+    -logFile verification/unity-import-w9-final.log -nographics
+
+Result:
+  Exit code 0
+  "Exiting batchmode successfully now!"
+  No "error CS" lines and no "Scripts have compiler errors" line in the log.
+
+The same tree also passes the standalone check:
+  python3 tools/check_compile.py
+  FishNetStatic PASS
+  PongStatic PASS
