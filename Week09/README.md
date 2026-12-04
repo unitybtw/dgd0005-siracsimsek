@@ -76,7 +76,7 @@ AI help: Installed `git-lfs`, `com.playeveryware.eos` (`v6.1.2`), and `com.etdof
 ## Implementation notes (for the oral check)
 
 - `HostP2P`: applies the relay setting, starts the server, then starts the local client. Because the server is already starting, FishyEOS uses its `ClientHostPeer`; no address is needed.
-- `JoinP2P`: trims `_hostId`, writes it to `FishyEOS.RemoteProductUserId` (the base `SetClientAddress` is a no-op), then starts the client.
+- `JoinP2P`: trims `_hostId`, rejects anything that is not 32 characters, writes it to `FishyEOS.RemoteProductUserId` (the base `SetClientAddress` is a no-op), then starts the client.
 - `OnServerState`: on `Started`, copies `eos.LocalProductUserId` into `_myId` and calls `WatchConnections()`.
 - `OnPeer`: prints `[P2P] <RemoteUserId>: <NetworkType>` for the host console.
 - `ApplyRelayControl`: sends `ForceRelays` or `AllowRelays`; it runs at the start of both P2P methods and again after `Started` so authentication cannot swallow it.

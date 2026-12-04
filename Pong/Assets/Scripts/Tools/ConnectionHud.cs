@@ -313,6 +313,11 @@ public class ConnectionHud : MonoBehaviour
     {
         string id = (_hostId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(id)) return;
+        if (id.Length != 32)
+        {
+            Flash("ID MUST BE 32 CHARACTERS");
+            return;
+        }
         var eos = manager.TransportManager.Transport as FishyEOS;
         if (eos == null) return;
         ApplyRelayControl();
