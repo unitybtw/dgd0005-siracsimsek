@@ -316,7 +316,8 @@ public static class SumoSetup
         var model = (GameObject)PrefabUtility.InstantiatePrefab(asset);
         model.transform.SetParent(parent.transform, false);
         model.transform.localPosition = Vector3.zero;
-        model.transform.localRotation = Quaternion.identity;
+        // Keep the rotation baked by the FBX importer (Blender Z-up -> Unity Y-up); resetting
+        // it lays the model on its side.
         foreach (var collider in model.GetComponentsInChildren<Collider>())
             Object.DestroyImmediate(collider);
 

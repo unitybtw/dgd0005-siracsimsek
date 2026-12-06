@@ -28,6 +28,8 @@ public class SumoMenu : MonoBehaviour
     private float _volume = 0.8f;
     private bool _shake = true;
     private Vector2 _pauseScroll;
+    private float _frontShownAt;
+    private float _pausedAt;
 
     private bool ClientUp => _manager != null && _manager.IsClientStarted;
     private bool ServerUp => _manager != null && _manager.IsServerStarted;
@@ -47,7 +49,10 @@ public class SumoMenu : MonoBehaviour
 
         var keyboard = Keyboard.current;
         if (ClientUp && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+        {
             _paused = !_paused;
+            if (_paused) _pausedAt = Time.unscaledTime;
+        }
         if (!ClientUp) _paused = false;
         Paused = _paused;
 
@@ -102,10 +107,16 @@ public class SumoMenu : MonoBehaviour
     {
         float panelWidth = Mathf.Min(430f, width - 80f);
         SumoUi.Panel(40f, 40f, panelWidth, height - 80f);
-        GUILayout.BeginArea(new Rect(64f, 64f, panelWidth - 48f, height - 128f));
 
+        float appear = SumoUi.Ease((Time.unscaledTime - _frontShownAt) / 0.3f);
+        float slide = (1f - appear) * 26f;
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, appear);
+        GUILayout.BeginArea(new Rect(64f - slide, 64f, panelWidth - 48f, height - 128f));
+
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.2f);
         SumoUi.Label("SUMO", SumoUi.Title, Color.white);
-        SumoUi.Label("PUSH", SumoUi.Title, SumoUi.Accent);
+        SumoUi.Label("PUSH", SumoUi.Title, Color.Lerp(SumoUi.Accent, Color.white, pulse * 0.35f));
         SumoUi.Label("DGD0005 · FINAL PROJECT · FISHNET 30 Hz", SumoUi.Small, SumoUi.Dim);
         GUILayout.Space(18f);
 
@@ -155,8 +166,8 @@ public class SumoMenu : MonoBehaviour
             }
         }
 
-        if (SumoUi.Button(SumoMode.Dedicated ? "JOIN SERVER" : "JOIN MATCH", new Color(0.3f, 0.42f, 0.6f))) { _message = string.Empty; _front = Front.Join; return; }
-        if (SumoUi.Button("SETTINGS", new Color(0.3f, 0.42f, 0.6f))) { _front = Front.Settings; return; }
+        if (SumoUi.Button(SumoMode.Dedicated ? "JOIN SERVER" : "JOIN MATCH", new Color(0.3f, 0.42f, 0.6f))) { _message = string.Empty; SetFront(Front.Join); return; }
+        if (SumoUi.Button("SETTINGS", new Color(0.3f, 0.42f, 0.6f))) { SetFront(Front.Settings); return; }
         if (SumoUi.Button("QUIT", new Color(0.35f, 0.25f, 0.25f))) Quit();
 
         GUILayout.Space(14f);
@@ -174,7 +185,7 @@ public class SumoMenu : MonoBehaviour
         _address = GUILayout.TextField(_address, 64, SumoUi.Field, GUILayout.Height(30f));
         GUILayout.Space(8f);
         if (SumoUi.Button("CONNECT", SumoUi.Blue)) { GUI.FocusControl(null); Join(); return; }
-        if (SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) _front = Front.Title;
+        if (SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) SetFront(Front.Title);
     }
 
     private void DrawSettings(bool showBack)
@@ -187,7 +198,7 @@ public class SumoMenu : MonoBehaviour
         bool shake = GUILayout.Toggle(_shake, " Camera shake", SumoUi.Body);
         if (shake != _shake) { _shake = shake; ApplySettings(); }
         GUILayout.Space(8f);
-        if (showBack && SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) _front = Front.Title;
+        if (showBack && SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) SetFront(Front.Title);
     }
 
     // ---------------------------------------------------------------- pause
@@ -196,6 +207,9 @@ public class SumoMenu : MonoBehaviour
     {
         float panelWidth = Mathf.Min(430f, width - 80f);
         SumoUi.Panel(width * 0.5f - panelWidth * 0.5f, 40f, panelWidth, height - 80f);
+        float appear = SumoUi.Ease((Time.unscaledTime - _pausedAt) / 0.25f);
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, appear);
         GUILayout.BeginArea(new Rect(width * 0.5f - panelWidth * 0.5f + 24f, 64f, panelWidth - 48f, height - 128f));
         _pauseScroll = GUILayout.BeginScrollView(_pauseScroll);
 
@@ -206,13 +220,13 @@ public class SumoMenu : MonoBehaviour
                     && SumoHud.LocalPlayer != null && SumoHud.LocalPlayer.Owner != null
                     && SumoHud.LocalPlayer.Owner.IsLocalClient;
 
-        if (SumoUi.Button("RESUME", SumoUi.Blue)) { _paused = false; GUILayout.EndScrollView(); GUILayout.EndArea(); return; }
+        if (SumoUi.Button("RESUME", SumoUi.Blue)) { _paused = false; GUILayout.EndScrollView(); GUILayout.EndArea(); GUI.color = previous; return; }
         if (host && game != null && SumoHud.LocalPlayer != null)
         {
             if (SumoUi.Button("REMATCH", new Color(0.3f, 0.5f, 0.35f))) SumoHud.LocalPlayer.RequestHostReset();
             if (SumoUi.Button(game.AiOn.Value ? "STOP COMPUTER" : "PLAY VS COMPUTER", new Color(0.3f, 0.5f, 0.35f))) SumoHud.LocalPlayer.RequestComputer();
         }
-        if (SumoUi.Button("LEAVE MATCH", new Color(0.5f, 0.3f, 0.25f))) { Leave(); GUILayout.EndScrollView(); GUILayout.EndArea(); return; }
+        if (SumoUi.Button("LEAVE MATCH", new Color(0.5f, 0.3f, 0.25f))) { Leave(); GUILayout.EndScrollView(); GUILayout.EndArea(); GUI.color = previous; return; }
 
         GUILayout.Space(10f);
         DrawSettings(false);
@@ -256,6 +270,7 @@ public class SumoMenu : MonoBehaviour
 
         GUILayout.EndScrollView();
         GUILayout.EndArea();
+        GUI.color = previous;
     }
 
     // ---------------------------------------------------------------- actions
@@ -285,7 +300,13 @@ public class SumoMenu : MonoBehaviour
         _paused = false;
         _manager.ClientManager.StopConnection();
         if (_manager.IsServerStarted) _manager.ServerManager.StopConnection(true);
-        _front = Front.Title;
+        SetFront(Front.Title);
+    }
+
+    private void SetFront(Front front)
+    {
+        _front = front;
+        _frontShownAt = Time.unscaledTime;
     }
 
     private void ApplySettings()
