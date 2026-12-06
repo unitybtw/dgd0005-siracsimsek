@@ -5,6 +5,10 @@ recordings of **two different physical computers**, placed side by side. The sho
 **1 minute**, no technical explanation. Record both screens at 1080p/30 fps if possible and
 keep the recording local; only the final video goes online.
 
+> In the final build the HUD is slimmed down: the latency button, the host-only buttons and the
+> cheat buttons are in the menu that opens with `Esc`. The keyboard cheats (`1`, `2`, `3`) and
+> `Space` still work during play.
+
 ## Before recording (both videos)
 
 1. Both computers are on the same Wi-Fi/LAN. Disable VPNs. Allow the game in the firewall
