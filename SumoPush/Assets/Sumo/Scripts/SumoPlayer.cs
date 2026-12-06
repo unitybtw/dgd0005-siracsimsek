@@ -15,6 +15,7 @@ public class SumoPlayer : NetworkBehaviour
     public int slot;
     public Renderer bodyRenderer;
     public Renderer[] modelRenderers;
+    public Transform modelRoot;
     public NetworkTransform networkTransform;
     public TrailRenderer trail;
 
@@ -32,6 +33,11 @@ public class SumoPlayer : NetworkBehaviour
     private float _speed;
     private float _squash;
     private float _dashReadyAtLocal;
+    private Vector3 _modelBaseLocal;
+    private Vector2 _predictedFlat;
+    private Vector2 _predictedVelocity;
+    private float _predictedDashUntil;
+    private bool _predicting;
 
     public int Slot => slot;
     public bool IsFalling => _falling;
@@ -65,6 +71,7 @@ public class SumoPlayer : NetworkBehaviour
     {
         base.OnStartClient();
         Paint();
+        if (modelRoot != null) _modelBaseLocal = modelRoot.localPosition;
         if (IsOwner) SumoHud.LocalPlayer = this;
     }
 
@@ -85,6 +92,7 @@ public class SumoPlayer : NetworkBehaviour
 
     private void Update()
     {
+        if (IsOwner) PredictLocal(Time.deltaTime);
         AnimateVisuals();
 
         if (!IsOwner || slot >= 2 || SumoBot.Active) return;
@@ -138,6 +146,64 @@ public class SumoPlayer : NetworkBehaviour
             0.9f * (1f + 0.22f * squash));
     }
 
+    /// <summary>
+    /// Moves the local model ahead of the server answer, then reconciles softly with the
+    /// authoritative position. Only the picture moves: the root position, pushes and falls
+    /// stay server-owned.
+    /// </summary>
+    private void PredictLocal(float dt)
+    {
+        SumoGame game = SumoGame.Instance;
+        bool inFight = game != null && (SumoGame.RoundPhase)game.Phase.Value == SumoGame.RoundPhase.Fight;
+        var keyboard = Keyboard.current;
+        if (dt <= 0f || !inFight || keyboard == null || SumoHud.EditingAddress || SumoBot.Active
+            || transform.position.y < SumoArena.SpawnY - 0.4f)
+        {
+            StopPredicting();
+            return;
+        }
+
+        if (!_predicting)
+        {
+            _predicting = true;
+            _predictedFlat = Flat;
+            _predictedVelocity = Vector2.zero;
+            _predictedDashUntil = 0f;
+        }
+
+        float x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f)
+                - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1f : 0f);
+        float y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1f : 0f)
+                - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1f : 0f);
+        Vector2 input = Vector2.ClampMagnitude(new Vector2(x, y), 1f);
+        if (keyboard.spaceKey.wasPressedThisFrame) _predictedDashUntil = Time.time + 0.25f;
+
+        float maxSpeed = Time.time < _predictedDashUntil ? 12f : SumoArena.MaxSpeed;
+        _predictedVelocity += input * SumoArena.Acceleration * dt;
+        if (_predictedVelocity.magnitude > maxSpeed)
+            _predictedVelocity = _predictedVelocity.normalized * maxSpeed;
+        _predictedVelocity = Vector2.MoveTowards(_predictedVelocity, Vector2.zero, SumoArena.Friction * dt);
+
+        Vector2 next = _predictedFlat + _predictedVelocity * dt;
+        if (next.magnitude < SumoArena.Radius - SumoArena.PlayerRadius) _predictedFlat = next;
+
+        Vector2 server = Flat;
+        if ((_predictedFlat - server).sqrMagnitude > 1.44f) _predictedFlat = server;
+        else _predictedFlat = Vector2.Lerp(_predictedFlat, server, Mathf.Clamp01(dt * 3f));
+
+        Vector2 offset = Vector2.ClampMagnitude(_predictedFlat - server, 1.2f);
+        if (modelRoot != null)
+            modelRoot.localPosition = _modelBaseLocal + transform.InverseTransformDirection(new Vector3(offset.x, 0f, offset.y));
+    }
+
+    private void StopPredicting()
+    {
+        if (!_predicting) return;
+        _predicting = false;
+        _predictedVelocity = Vector2.zero;
+        if (modelRoot != null) modelRoot.localPosition = _modelBaseLocal;
+    }
+
     /// <summary>Called on every client when the server resolves a body-to-body push.</summary>
     public void ClientPunch()
     {
@@ -151,12 +217,12 @@ public class SumoPlayer : NetworkBehaviour
         if (_falling) return;
         double now = TimeManager.TicksToTime();
         bool dashing = now < _dashUntil;
-        float maxSpeed = dashing ? 12f : 6f;
+        float maxSpeed = dashing ? 12f : SumoArena.MaxSpeed;
 
-        _velocity += _input * 30f * dt;
+        _velocity += _input * SumoArena.Acceleration * dt;
         if (_velocity.magnitude > maxSpeed)
             _velocity = _velocity.normalized * maxSpeed;
-        _velocity = Vector2.MoveTowards(_velocity, Vector2.zero, 2.2f * dt);
+        _velocity = Vector2.MoveTowards(_velocity, Vector2.zero, SumoArena.Friction * dt);
 
         Vector2 flat = Flat + _velocity * dt;
         if (flat.magnitude > SumoArena.Radius - SumoArena.PlayerRadius * 0.5f)
@@ -249,7 +315,7 @@ public class SumoPlayer : NetworkBehaviour
         _dashReadyAt = now + 1.2;
         _dashUntil = now + 0.25;
         Vector2 direction = _input.sqrMagnitude > 0.01f ? _input.normalized : TowardOpponent();
-        _velocity = direction * 10.5f;
+        _velocity = direction * SumoArena.DashSpeed;
         RpcDash();
         return true;
     }

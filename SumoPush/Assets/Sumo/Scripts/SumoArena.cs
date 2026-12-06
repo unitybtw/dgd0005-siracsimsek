@@ -8,6 +8,12 @@ public static class SumoArena
     public const float FallY = -4f;
     public const int WinningScore = 5;
 
+    // Movement rules, shared by the server simulation and the client prediction.
+    public const float Acceleration = 30f;
+    public const float MaxSpeed = 6f;
+    public const float DashSpeed = 10.5f;
+    public const float Friction = 2.2f;
+
     public static readonly Vector3 BlueSpawn = new Vector3(-3f, SpawnY, 0f);
     public static readonly Vector3 OrangeSpawn = new Vector3(3f, SpawnY, 0f);
 
