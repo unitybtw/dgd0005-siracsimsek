@@ -44,7 +44,7 @@ public class SumoPlayer : NetworkBehaviour
     public Vector2 Flat => new Vector2(transform.position.x, transform.position.z);
     public Vector2 Velocity => _velocity;
     /// <summary>0..1 fill for the local dash meter. Only meaningful for the owner.</summary>
-    public float DashReady01 => 1f - Mathf.Clamp01((_dashReadyAtLocal - Time.time) / 1.2f);
+    public float DashReady01 => 1f - Mathf.Clamp01((_dashReadyAtLocal - Time.time) / SumoArena.DashCooldown);
     private SumoGame Game => SumoGame.Instance;
     private Vector3 SpawnPoint => slot == 0 ? SumoArena.BlueSpawn : SumoArena.OrangeSpawn;
 
@@ -78,6 +78,7 @@ public class SumoPlayer : NetworkBehaviour
     public override void OnStopClient()
     {
         if (SumoHud.LocalPlayer == this) SumoHud.LocalPlayer = null;
+        StopPredicting();
         base.OnStopClient();
     }
 
@@ -85,9 +86,14 @@ public class SumoPlayer : NetworkBehaviour
     {
         base.OnOwnershipClient(prevOwner);
         if (IsOwner)
+        {
             SumoHud.LocalPlayer = this;
-        else if (SumoHud.LocalPlayer == this)
-            SumoHud.LocalPlayer = null;
+        }
+        else
+        {
+            if (SumoHud.LocalPlayer == this) SumoHud.LocalPlayer = null;
+            StopPredicting();
+        }
     }
 
     private void Update()
@@ -316,9 +322,12 @@ public class SumoPlayer : NetworkBehaviour
     /// <summary>Server-side dash used by both the input request and the computer opponent.</summary>
     private bool TryDash()
     {
+        SumoGame game = Game;
+        if (game == null || (SumoGame.RoundPhase)game.Phase.Value != SumoGame.RoundPhase.Fight)
+            return false;
         double now = TimeManager.TicksToTime();
         if (now < _dashReadyAt) return false;
-        _dashReadyAt = now + 1.2;
+        _dashReadyAt = now + SumoArena.DashCooldown;
         _dashUntil = now + 0.25;
         Vector2 direction = _input.sqrMagnitude > 0.01f ? _input.normalized : TowardOpponent();
         _velocity = direction * SumoArena.DashSpeed;
@@ -331,7 +340,7 @@ public class SumoPlayer : NetworkBehaviour
     {
         _squash = 1f;
         SumoSfx.Dash();
-        if (IsOwner) _dashReadyAtLocal = Time.time + 1.2f;
+        if (IsOwner) _dashReadyAtLocal = Time.time + SumoArena.DashCooldown;
     }
 
     [ServerRpc]
@@ -341,9 +350,14 @@ public class SumoPlayer : NetworkBehaviour
         Game?.ServerCheatRefused(Owner, "tried to add a point (score is server-authoritative)");
     }
 
+    private double _cheatPushReadyAt;
+
     [ServerRpc]
     private void ServerCheatPush()
     {
+        double now = TimeManager.TicksToTime();
+        if (now < _cheatPushReadyAt) return;
+
         SumoPlayer other = Game != null ? Game.Opponent(this) : null;
         float distance = other != null ? Vector2.Distance(Flat, other.Flat) : 99f;
         if (other == null || distance > 1.8f)
@@ -352,6 +366,7 @@ public class SumoPlayer : NetworkBehaviour
             return;
         }
         // Close enough to be a legal push, so the server performs it itself.
+        _cheatPushReadyAt = now + 1.0;
         other.ServerAddVelocity((other.Flat - Flat).normalized * 6f);
     }
 
