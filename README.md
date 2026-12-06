@@ -1,4 +1,43 @@
-# Pong - Week 9 P2P (FishyEOS) assignment
+# DGD0005 Multiplayer Programming — Sumo Push
+
+This repository contains the group **Final Project** and the earlier weekly homework.
+
+## Final Project — Sumo Push
+
+**Sumo Push** is a two-player, server-authoritative sumo game: two players push each other off
+a round platform, and the first to **5 falls** wins. The same game is built twice:
+
+| Part | Version | Branch | What it shows |
+| --- | --- | --- | --- |
+| A | Dedicated server | **`dedicated`** | A separate server program owns the match; two clients join by IP and port; the server refuses cheats. |
+| B | Listen server | **`listen`** | One player presses Start Host and is also the server; a guest joins by IP; the host alone can reset/kick; closing the host shows `HOST LEFT` on the guest. |
+| C | Peer-to-peer (written only) | — | The ~400-word page with the seven required answers is in [`REPORT.md`](REPORT.md). |
+
+- **Unity 6000.3.2f1**, Universal RP 17.3.0, Input System 1.20.1.
+- **FishNet 4.7.3R** (vendored; the source package reports 4.7.2), Tugboat UDP transport,
+  30 Hz, port 7770.
+- Full run instructions: [`SumoPush/README.md`](SumoPush/README.md).
+- Verification evidence: [`SumoPush/Docs/VERIFY.md`](SumoPush/Docs/VERIFY.md).
+- Video scripts: [`VIDEO_SCRIPTS.md`](VIDEO_SCRIPTS.md).
+- Report with Part C and the AI-tools list: [`REPORT.md`](REPORT.md).
+- Hand-in checklist and remaining manual steps: [`SUBMISSION-CHECKLIST.md`](SUBMISSION-CHECKLIST.md).
+
+The only project folder for the final is `SumoPush/`. The two graded branches differ by one
+constant in `Assets/Sumo/Scripts/SumoMode.cs` (`Dedicated = true` vs `false`); `final` is the
+integration branch and matches `listen` plus the full documentation.
+
+**Quick start (listen):** checkout `listen` → open `SumoPush/` in Unity 6000.3.2f1 → open
+`Assets/Sumo/Scenes/Sumo.unity` → **Start Host** on one computer → the guest enters the host
+IP and clicks **Join Host**. **Quick start (dedicated):** checkout `dedicated` → build the
+server and client from the **Sumo** menu → run the server, then two clients join its IP on
+port 7770.
+
+---
+
+## Week 9 homework (Pong, branch `p2p`)
+
+The text below documents the earlier Pong coursework. It is kept for history and is not the
+final project.
 
 Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains in the HUD for the Week 6 path. The Week 6 sections below are historical. `main` is kept in sync with `p2p` so the default branch shows the same submission; the graded branch is `p2p`.
 

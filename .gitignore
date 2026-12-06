@@ -37,3 +37,6 @@ Assets/StreamingAssets/EOS/
 # Unity Performance Testing assets created by local test runs.
 Pong/Assets/Resources/PerformanceTestRun*
 Pong/Assets/Resources.meta
+
+# Local verification logs from the final project are not submission assets.
+SumoPush/*.log
