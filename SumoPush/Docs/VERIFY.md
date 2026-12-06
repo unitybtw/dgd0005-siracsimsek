@@ -7,7 +7,7 @@ report; the graded videos must still be recorded on two different physical compu
 
 - macOS (Apple Silicon), Unity Editor **6000.3.2f1**.
 - FishNet **4.7.3R** vendored source (`FISHNET_VERSION = "4.7.2"`).
-- Tugboat UDP, port 7770 (tests use 7771–7776 to avoid collisions).
+- Tugboat UDP, port 7770 (tests use 7771–7790 to avoid collisions).
 - Builds are **Development** builds because FishNet compiles `LatencySimulator` only into
   development builds (the final project requires the 150 ms test).
 
@@ -35,44 +35,50 @@ Commands:
 BIN="Builds/SumoPush.app/Contents/MacOS/Sumo Push"
 SBIN="Builds/SumoServer.app/Sumo Push"
 
-"$SBIN" -batchmode -nographics -port 7773 -logFile server.log &
-"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7773 -bot -quitAfter 22 -logFile blue.log &
-"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7773 -bot -quitAfter 20 -logFile orange.log &
-"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7773 -bot -quitAfter 15 -logFile spec.log &
+"$SBIN" -batchmode -nographics -port 7780 -latency 150 -quitAfter 30 -logFile server.log &
+"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7780 -bot -quitAfter 24 -logFile blue.log &
+"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7780 -bot -quitAfter 22 -logFile orange.log &
+"$BIN" -batchmode -nographics -client -address 127.0.0.1 -port 7780 -bot -quitAfter 16 -logFile spec.log &
 wait
 ```
 
-Server excerpt:
+Server excerpt (the exact run recorded on 2026-12-06):
 
 ```text
 [Server] Match reset. First to 5 wins.
 [Server] Server ready (30 Hz). First to 5 wins.
-[Server] client 0 claimed BLUE
-[Server] client 1 claimed ORANGE
+[Server] client 1 claimed BLUE
+[Server] client 0 claimed ORANGE
 [Server] Both players connected. Fight!
-[Server] BLUE fell. ORANGE scores 0:1.
 [Server] client 2 joined as SPECTATOR (match full)
+[Server] BLUE fell. ORANGE scores 0:1.
 [Server] CHEAT REFUSED from client 0: tried to add a point (score is server-authoritative)
 [Server] CHEAT REFUSED from client 0: claimed a push from 9.9 m (server allows 1.8 m)
 [Server] CHEAT REFUSED from client 0: tried 10x speed (server clamps velocity to 6 m/s)
+[Server] CHEAT REFUSED from client 1: tried to add a point (score is server-authoritative)
+[Server] CHEAT REFUSED from client 1: claimed a push from 9.9 m (server allows 1.8 m)
+[Server] CHEAT REFUSED from client 1: tried 10x speed (server clamps velocity to 6 m/s)
 [Server] BLUE fell. ORANGE scores 0:2.
 ...
 [Server] BLUE fell. ORANGE scores 0:5.
 [Server] ORANGE WINS 0:5. Reset in 8 s.
-[Server] client 1 left ORANGE
-[Server] client 0 left BLUE
+[Server] client 1 left BLUE
+[Server] client 0 left ORANGE
 ```
+
+The colour is assigned to whichever player finishes loading first, so the connection number does not
+guarantee BLUE. The HUD always shows the local role, which is what the players and the video use.
 
 Spectator excerpt (late join; it joined after the first fall and still received the live
 score, round and active flag; the values are `SyncVar`s):
 
 ```text
 [Client] Flash: SPECTATOR: match full, watching the live state
-[Bot] replicated state: BLUE 0 : 1 ORANGE, round 2, active True
-[Bot] replicated state: BLUE 0 : 2 ORANGE, round 3, active True
-[Bot] replicated state: BLUE 0 : 3 ORANGE, round 4, active True
-[Bot] replicated state: BLUE 0 : 4 ORANGE, round 5, active True
-[Bot] replicated state: BLUE 0 : 5 ORANGE, round 6, active False
+[Bot] replicated state: BLUE 0 : 1 ORANGE, round 2, active True, RTT 200 ms
+[Bot] replicated state: BLUE 0 : 2 ORANGE, round 3, active True, RTT 200 ms
+[Bot] replicated state: BLUE 0 : 3 ORANGE, round 4, active True, RTT 193 ms
+[Bot] replicated state: BLUE 0 : 4 ORANGE, round 5, active True, RTT 193 ms
+[Bot] replicated state: BLUE 0 : 5 ORANGE, round 6, active False, RTT 193 ms
 ```
 
 Client refusal excerpt:
@@ -86,6 +92,20 @@ Client refusal excerpt:
 This shows all five grading items for Part A: connect, replication including late join,
 server authority with a refused cheat, and the state that the latency test uses. The weak
 point is architectural (the separate server program), explained in the video.
+
+### Dedicated-server port bug found and fixed
+
+The first dedicated-server build ignored `-port`. FishNet's `NetworkManager.Start()` called
+`ServerManager.StartForHeadless()` before `SumoBootstrap` applied the command line, so the
+server listened on the scene default **7770** while the clients connected to the requested
+port. `lsof -nP -iUDP:7781` showed the process on 7770, and every client ended with
+`Local client disconnect reason: ConnectionFailed`.
+
+The fix is in `Assets/Sumo/Scripts/SumoBootstrap.cs`: it now has `[DefaultExecutionOrder(100)]`,
+sets the Tugboat port and disables `StartOnHeadless` in `Awake()` (after the NetworkManager's
+managers exist), and starts the server explicitly on the next frame. Re-running the test above
+shows the listening socket on the requested port and all clients connecting. This is a real
+example of testing the dedicated build, not just the client player started with `-server`.
 
 ## 3. Listen server, host + guest, host-only and host-left
 
