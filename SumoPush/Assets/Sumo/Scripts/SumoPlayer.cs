@@ -7,6 +7,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// One sumo body. The server owns the simulation: clients only send an input axis and a
 /// dash request, so position, knockback and falls can never be set by a client.
+/// The rotation/squash animation is local presentation only and is never synchronized.
 /// </summary>
 public class SumoPlayer : NetworkBehaviour
 {
@@ -14,6 +15,7 @@ public class SumoPlayer : NetworkBehaviour
     public int slot;
     public Renderer bodyRenderer;
     public NetworkTransform networkTransform;
+    public TrailRenderer trail;
 
     private Vector2 _input;
     private Vector2 _velocity;
@@ -24,6 +26,10 @@ public class SumoPlayer : NetworkBehaviour
     private float _fallSpeed;
     private uint? _sentForTick;
     private MaterialPropertyBlock _paint;
+
+    private Vector3 _lastPosition;
+    private float _speed;
+    private float _squash;
 
     public int Slot => slot;
     public bool IsFalling => _falling;
@@ -75,6 +81,8 @@ public class SumoPlayer : NetworkBehaviour
 
     private void Update()
     {
+        AnimateVisuals();
+
         if (!IsOwner || slot >= 2 || SumoBot.Active) return;
         var kb = Keyboard.current;
         if (kb == null || SumoHud.EditingAddress) return;
@@ -96,6 +104,40 @@ public class SumoPlayer : NetworkBehaviour
                 - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
         ServerInput(new Vector2(x, y));
         _sentForTick = TimeManager.LocalTick;
+    }
+
+    /// <summary>
+    /// Presentation only: lean into the direction of travel and squash while dashing.
+    /// Rotation and scale are not synchronized by NetworkTransform, so every screen does
+    /// this from its own interpolated positions.
+    /// </summary>
+    private void AnimateVisuals()
+    {
+        Vector3 delta = transform.position - _lastPosition;
+        _lastPosition = transform.position;
+        float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+        Vector3 flat = new Vector3(delta.x, 0f, delta.z);
+        _speed = flat.magnitude / dt;
+
+        if (flat.sqrMagnitude > 0.000001f)
+        {
+            Quaternion target = Quaternion.LookRotation(flat.normalized, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, target, 10f * dt);
+        }
+
+        if (_speed > 7.5f) _squash = Mathf.Max(_squash, 1f);
+        _squash = Mathf.MoveTowards(_squash, 0f, dt * 5f);
+        float squash = Mathf.Sin(_squash * Mathf.PI);
+        transform.localScale = new Vector3(
+            0.9f * (1f + 0.22f * squash),
+            0.9f * (1f - 0.30f * squash),
+            0.9f * (1f + 0.22f * squash));
+    }
+
+    /// <summary>Called on every client when the server resolves a body-to-body push.</summary>
+    public void ClientPunch()
+    {
+        _squash = 1f;
     }
 
     // ---------------------------------------------------------------- server simulation
@@ -149,6 +191,7 @@ public class SumoPlayer : NetworkBehaviour
         _fallReported = false;
         _fallSpeed = 0;
         transform.position = position;
+        _lastPosition = position;
         if (networkTransform != null)
         {
             networkTransform.Teleport();
@@ -162,6 +205,13 @@ public class SumoPlayer : NetworkBehaviour
         _fallSpeed = 0;
         _velocity *= 0.4f;
     }
+
+    // ---------------------------------------------------------------- computer opponent
+
+    /// <summary>Server-side input for the computer opponent. Never sent by a client.</summary>
+    public void ServerSetAiInput(Vector2 input) => _input = Vector2.ClampMagnitude(input, 1f);
+
+    public void ServerAiDash() => TryDash();
 
     // ---------------------------------------------------------------- client requests
 
@@ -184,16 +234,27 @@ public class SumoPlayer : NetworkBehaviour
     private void ServerDash()
     {
         if (slot >= 2 || _falling) return;
+        if (!TryDash()) TargetToast(Owner, "DASH RECHARGING");
+    }
+
+    /// <summary>Server-side dash used by both the input request and the computer opponent.</summary>
+    private bool TryDash()
+    {
         double now = TimeManager.TicksToTime();
-        if (now < _dashReadyAt)
-        {
-            TargetToast(Owner, "DASH RECHARGING");
-            return;
-        }
+        if (now < _dashReadyAt) return false;
         _dashReadyAt = now + 1.2;
         _dashUntil = now + 0.25;
         Vector2 direction = _input.sqrMagnitude > 0.01f ? _input.normalized : TowardOpponent();
         _velocity = direction * 10.5f;
+        RpcDash();
+        return true;
+    }
+
+    [ObserversRpc]
+    private void RpcDash()
+    {
+        _squash = 1f;
+        SumoSfx.Dash();
     }
 
     [ServerRpc]
@@ -247,8 +308,20 @@ public class SumoPlayer : NetworkBehaviour
         Game?.ServerKick(1 - slot);
     }
 
+    [ServerRpc]
+    private void ServerToggleComputer()
+    {
+        if (!IsHostOwner)
+        {
+            Game?.ServerHostOnlyRefused(Owner, "computer opponent");
+            return;
+        }
+        if (Game != null) Game.ServerSetAi(!Game.AiEnabled);
+    }
+
     public void RequestHostReset() => ServerHostReset();
     public void RequestHostKick() => ServerHostKick();
+    public void RequestComputer() => ServerToggleComputer();
     public void RequestInput(Vector2 input) => ServerInput(input);
 
     public void RequestCheatScore() => ServerCheatScore();
@@ -277,5 +350,16 @@ public class SumoPlayer : NetworkBehaviour
         _paint.SetColor("_BaseColor", color);
         _paint.SetColor("_Color", color);
         bodyRenderer.SetPropertyBlock(_paint);
+
+        if (trail != null)
+        {
+            trail.startColor = color;
+            trail.endColor = new Color(color.r, color.g, color.b, 0f);
+            if (trail.material != null)
+            {
+                trail.material.SetColor("_BaseColor", color);
+                trail.material.SetColor("_Color", color);
+            }
+        }
     }
 }
