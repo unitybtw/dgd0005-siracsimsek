@@ -1,28 +1,51 @@
 using System;
 using System.Collections;
 using FishNet;
+using FishNet.Managing;
 using FishNet.Transporting.Tugboat;
 using UnityEngine;
 
 /// <summary>
 /// Command-line startup so a headless server or an automated test client can run without UI.
-/// A dedicated server build also starts automatically through UNITY_SERVER.
+/// A dedicated server build also starts automatically through UNITY_SERVER, but the command
+/// line port must be applied before FishNet starts that server, so this component runs after
+/// the NetworkManager has created its managers and before any Start() can auto-start a server.
 /// </summary>
+[DefaultExecutionOrder(100)]
 public class SumoBootstrap : MonoBehaviour
 {
-    private IEnumerator Start()
+    private NetworkManager _manager;
+
+    private void Awake()
     {
-        yield return null;
-        var manager = InstanceFinder.NetworkManager;
-        if (manager == null) yield break;
+        _manager = GetComponent<NetworkManager>();
+        if (_manager == null) _manager = InstanceFinder.NetworkManager;
+        if (_manager == null) return;
 
         string[] args = Environment.GetCommandLineArgs();
 
+        // Read -port before FishNet's own Start() runs. A UNITY_SERVER build would otherwise
+        // start on the default port 7770 and ignore -port.
         int portIndex = Array.IndexOf(args, "-port");
         if (portIndex >= 0 && portIndex + 1 < args.Length && ushort.TryParse(args[portIndex + 1], out ushort port))
         {
-            if (manager.TransportManager.Transport is Tugboat tugboat) tugboat.SetPort(port);
+            if (_manager.TransportManager.Transport is Tugboat tugboat) tugboat.SetPort(port);
         }
+
+        // FishNet's NetworkManager.Start() calls StartForHeadless(), which would start a
+        // dedicated build on the default port. Disable that and start explicitly in Start().
+        _manager.ServerManager.SetStartOnHeadless(false);
+    }
+
+    private IEnumerator Start()
+    {
+        NetworkManager manager = _manager;
+        if (manager == null) yield break;
+
+        // Let the NetworkManager finish its own Start(), then start the requested role.
+        yield return null;
+
+        string[] args = Environment.GetCommandLineArgs();
 
         int addressIndex = Array.IndexOf(args, "-address");
         if (addressIndex >= 0 && addressIndex + 1 < args.Length)
