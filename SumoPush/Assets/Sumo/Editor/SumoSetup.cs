@@ -30,8 +30,8 @@ public static class SumoSetup
 
         Material platformMaterial = MakeMaterial("Assets/Sumo/Materials/SumoPlatform.mat", new Color(0.07f, 0.09f, 0.14f), 0.2f);
         Material rimMaterial = MakeMaterial("Assets/Sumo/Materials/SumoRim.mat", new Color(0.55f, 0.62f, 0.75f), 0.5f);
-        Material ringMaterial = MakeMaterial("Assets/Sumo/Materials/SumoRing.mat", new Color(0.25f, 0.62f, 1f), 0.6f, glow: 2.2f);
-        Material markerMaterial = MakeMaterial("Assets/Sumo/Materials/SumoMarker.mat", new Color(0.85f, 0.9f, 1f), 0.6f, glow: 1.4f);
+        Material ringMaterial = MakeMaterial("Assets/Sumo/Materials/SumoRing.mat", new Color(0.25f, 0.62f, 1f), 0.6f, glow: 1.2f);
+        Material markerMaterial = MakeMaterial("Assets/Sumo/Materials/SumoMarker.mat", new Color(0.85f, 0.9f, 1f), 0.6f, glow: 0.7f);
         Material groundMaterial = MakeMaterial("Assets/Sumo/Materials/SumoGround.mat", new Color(0.02f, 0.025f, 0.04f), 0.05f);
         Material trailMaterial = MakeTrailMaterial("Assets/Sumo/Materials/SumoTrail.mat");
         Material bodyMaterial = MakeMaterial("Assets/Sumo/Materials/SumoBody.mat", Color.white, 0.55f);
@@ -41,6 +41,7 @@ public static class SumoSetup
         Material glowMaterial = MakeMaterial("Assets/Sumo/Materials/SumoLantern.mat", new Color(1f, 0.75f, 0.35f), 0.6f, glow: 3f);
         Material stoneMaterial = MakeMaterial("Assets/Sumo/Materials/SumoStone.mat", new Color(0.35f, 0.36f, 0.4f), 0.25f);
         Material roofMaterial = MakeMaterial("Assets/Sumo/Materials/SumoRoof.mat", new Color(0.08f, 0.07f, 0.08f), 0.35f);
+        Material crowdMaterial = MakeMaterial("Assets/Sumo/Materials/SumoCrowd.mat", new Color(0.05f, 0.06f, 0.09f), 0.1f);
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         ConfigureLighting();
@@ -48,11 +49,11 @@ public static class SumoSetup
         // Camera: one fixed view of the whole platform, identical on every client.
         var cameraObject = new GameObject("Main Camera");
         cameraObject.tag = "MainCamera";
-        cameraObject.transform.position = new Vector3(0f, 11.5f, -9.5f);
-        cameraObject.transform.LookAt(new Vector3(0f, 0.3f, 0f));
+        cameraObject.transform.position = new Vector3(0f, 10f, -10.5f);
+        cameraObject.transform.LookAt(new Vector3(0f, 0.6f, 0f));
         var camera = cameraObject.AddComponent<Camera>();
-        camera.fieldOfView = 55f;
-        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.fieldOfView = 50f;
+        camera.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
         camera.backgroundColor = new Color(0.015f, 0.02f, 0.035f);
         cameraObject.AddComponent<AudioListener>();
         cameraObject.AddComponent<SumoCamera>();
@@ -104,6 +105,21 @@ public static class SumoSetup
             Object.DestroyImmediate(marker.GetComponent<Collider>());
         }
 
+        // A ring of dark silhouettes reads as an audience in the fog.
+        for (int i = 0; i < 48; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 48f;
+            float radius = 9.6f + Mathf.Sin(i * 12.9898f) * 0.35f;
+            var spectator = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            spectator.name = "Spectator";
+            float height = 0.9f + Mathf.Abs(Mathf.Sin(i * 7.31f)) * 0.5f;
+            spectator.transform.localScale = new Vector3(0.42f, height, 0.42f);
+            spectator.transform.position = new Vector3(Mathf.Cos(angle) * radius, -1.6f + height, Mathf.Sin(angle) * radius);
+            spectator.transform.rotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg - 90f, 0f);
+            spectator.GetComponent<Renderer>().sharedMaterial = crowdMaterial;
+            Object.DestroyImmediate(spectator.GetComponent<Collider>());
+        }
+
         // A dark floor far below gives the drop depth.
         var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
         ground.name = "Void";
@@ -118,9 +134,9 @@ public static class SumoSetup
         // Shrine props around the ring (skipped if the models are not present).
         PlaceProp("Torii", "Assets/Sumo/Models/Torii.fbx", new Vector3(0f, -0.6f, 9.5f),
             Quaternion.Euler(0f, 180f, 0f), 6.5f, woodMaterial, "roof", roofMaterial);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 8; i++)
         {
-            float angle = (i + 0.5f) * Mathf.PI * 0.5f;
+            float angle = (i + 0.5f) * Mathf.PI * 0.25f;
             PlaceProp("Lantern", "Assets/Sumo/Models/Lantern.fbx",
                 new Vector3(Mathf.Cos(angle) * 8.6f, -0.6f, Mathf.Sin(angle) * 8.6f),
                 Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f, 0f), 1.8f, stoneMaterial, "glow", glowMaterial);
@@ -170,7 +186,29 @@ public static class SumoSetup
         RenderSettings.fogMode = FogMode.Exponential;
         RenderSettings.fogDensity = 0.022f;
         RenderSettings.fogColor = new Color(0.015f, 0.02f, 0.035f);
-        RenderSettings.skybox = null;
+        Shader skyShader = Shader.Find("Skybox/Procedural");
+        if (skyShader != null)
+        {
+            const string skyPath = "Assets/Sumo/Materials/SumoSky.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
+            if (sky == null)
+            {
+                sky = new Material(skyShader);
+                AssetDatabase.CreateAsset(sky, skyPath);
+            }
+            sky.shader = skyShader;
+            sky.SetFloat("_SunDisk", 0f);
+            sky.SetFloat("_AtmosphereThickness", 0.8f);
+            sky.SetColor("_SkyTint", new Color(0.16f, 0.2f, 0.38f));
+            sky.SetColor("_GroundColor", new Color(0.02f, 0.025f, 0.04f));
+            sky.SetFloat("_Exposure", 0.9f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox = sky;
+        }
+        else
+        {
+            RenderSettings.skybox = null;
+        }
     }
 
     private static void MakePostProcessing()
@@ -184,7 +222,7 @@ public static class SumoSetup
         }
 
         if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(true);
-        bloom.intensity.Override(0.9f);
+        bloom.intensity.Override(0.55f);
         bloom.threshold.Override(0.9f);
         bloom.scatter.Override(0.6f);
 
@@ -289,8 +327,10 @@ public static class SumoSetup
             model.transform.localScale *= scale;
             if (CombinedBounds(model, out Bounds after))
             {
-                float desiredFeet = parent.transform.position.y - 0.9f * parent.transform.lossyScale.y;
+                // The capsule root sits at the body centre; put the model's feet on the platform.
+                float desiredFeet = parent.transform.position.y - 1.05f;
                 model.transform.position += Vector3.up * (desiredFeet - after.min.y);
+                Debug.Log($"[Sumo] {path}: raw height {before.size.y:0.00}, scaled {after.size.y:0.00}, feet {desiredFeet:0.00}.");
             }
         }
 
