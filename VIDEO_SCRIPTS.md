@@ -12,6 +12,8 @@ keep the recording local; only the final video goes online.
 2. Put the two screens side by side in the editor. Label them **LEFT = BLUE player** and
    **RIGHT = ORANGE player** so the viewer knows which screen is which.
 3. Show the HUD at a readable size. The HUD already shows the score, role, RTT and server log.
+   The 150 ms simulator adds 150 ms on one side, so the RTT line reads about 200 ms;
+   say that on camera so the number is not mistaken for a failure.
 4. Record the whole session with OBS (or the macOS/Windows recorder). Record the game audio
    only if you are talking; otherwise add text captions in the edit.
 5. Do one silent rehearsal of the order below. The order is graded: connect → replication →
@@ -27,11 +29,11 @@ computers. The referee/reporter can be the person on the server computer.
 | --- | --- | --- | --- |
 | 0:00–0:25 | Title card: **Sumo Push — Part A: dedicated server**, team names, repository URL. | Same. | "This is the dedicated server version. The server is a separate program; nobody plays on it. Two clients join by IP and port." |
 | 0:25–0:55 | Show the server window/log: `[Server] Server ready (30 Hz)`. | — | "The server is running on port 7770 at 192.168.x.y. It owns the match." |
-| 0:55–1:20 | Type the server IP, click **Join Server**. Show `You: BLUE` and the server log `client 0 claimed BLUE`. | Type the same IP, click **Join Server**. Show `You: ORANGE` and `client 1 claimed ORANGE`. | "Both players connect to the separate program. The server assigns BLUE and ORANGE." |
+| 0:55–1:20 | Type the server IP, click **Join Server**. Show your local colour and the server log `client N claimed BLUE/ORANGE`. | Type the same IP, click **Join Server**. Show your local colour. | "Both players connect to the separate program. The server assigns BLUE and ORANGE; the HUD shows which one you are." |
 | 1:20–2:05 | Push the other body; both screens show the same movement and the same fall. Let BLUE fall once. | Same moment. | "Both screens are the same. The server moves the bodies and decides the fall. ORANGE leads 1–0 on both screens." |
 | 2:05–2:35 | — | Start a **third client** on a third window/computer and join as **SPECTATOR**. Show `You: SPECTATOR` and the current score. | "A late joiner is a spectator. It receives the correct score, round and recent events immediately." |
 | 2:35–3:10 | Press **1** (add a point), then **2** (long push), then **3** (speed ×10). Show the three red `REJECTED:` messages. | — | "The client tries to cheat. The server refuses all three: it owns the score, the push distance and the speed." |
-| 3:10–3:55 | On the server/host press **Simulate 150 ms latency** (or restart with `-latency 150`). Show the RTT on both clients rise to about 150 ms. Move and dash. | Same. Comment on the input lag. | "RTT is on screen. At 150 ms the guest's input and the server's answer are delayed; the guest feels it. Interpolation hides some of it, but the dash feels late." |
+| 3:10–3:55 | Click **Simulate 150 ms latency** on a client (or restart the server with `-latency 150`). The HUD then reads about 200 ms RTT: 150 ms added plus the 30 Hz tick. Move and dash. | Same. Comment on the input lag. | "The simulator adds 150 ms. The HUD shows about 200 ms RTT because the tick and processing add to it. The guest feels the delayed input; interpolation hides some, but the dash feels late." |
 | 3:55–4:30 | Stop the server program. Both clients show `SERVER CLOSED`. | Same. | "Weak point: the dedicated server is another program to host and pay for. If it stops, the match stops for everyone. The benefit is that it is neutral and nobody can cheat it." |
 | 4:30–4:40 | End card: repository URL, branch `dedicated`. | Same. | "That is the dedicated version." |
 
@@ -49,7 +51,7 @@ server program.
 | 2:10–2:40 | Show **Reset Match** and **Kick Guest** buttons. | Show that the guest has no such buttons, only `HOST-ONLY: reset / kick belong to the host`. | "Reset and kick exist only for the host, because the host is also the server." |
 | 2:40–3:10 | — | If you have the test build: trigger the hidden guest request (or just explain) and show `HOST-ONLY: reset match` / the server log `HOST-ONLY REFUSED`. | "If the guest sends the request anyway, the host refuses it. Authority is still checked on the server side." |
 | 3:10–3:40 | Press **1**, **2**, **3** (or let the guest do it). Show the red refusals. | Same. | "The same cheat test is refused here, because the host runs the server logic." |
-| 3:40–4:25 | Press **Simulate 150 ms latency** on the host (or start with `-host -latency 150`). Show the guest's RTT rise to about 150 ms. | Move and dash; describe the delay. | "The guest feels the 150 ms delay; the host does not, because the server is local. That is the host advantage." |
+| 3:40–4:25 | Click **Simulate 150 ms latency** on the host (or start with `-host -latency 150`). The guest HUD reads about 200 ms RTT: 150 ms added plus the tick. | Move and dash; describe the delay. | "The simulator adds 150 ms; the guest RTT reads about 200 ms with the tick. The guest feels the delay; the host does not, because the server is local. That is the host advantage." |
 | 4:25–4:55 | Close the host window. | Show `HOST LEFT`. | "Weak point: when the host closes the game, the server disappears. The guest sees HOST LEFT and the match is over. A cheating host also cannot be stopped." |
 | 4:55–5:00 | End card: repository URL, branch `listen`. | Same. | "That is the listen version." |
 
