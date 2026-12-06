@@ -259,4 +259,4 @@ These flags are test-only and do not change normal play.
 
 FishNet is by FirstGearGames and keeps its own licence files under `Assets/FishNet/`. The
 arena, materials, scripts and scene were written for this project. The Week 9 Pong homework
-remains on `main`/`p2p` and is documented in `Week09/README.md`.
+remains on the `p2p` branch and is documented in `Week09/README.md`.
