@@ -1,7 +1,7 @@
 # Sumo Push — DGD0005 Final Project
 
-> **This branch is `listen` — Part B, the listen-server version.** For the dedicated
-> version check out the `dedicated` branch. The code and steps for both are documented below.
+> **This branch is `final` — the integration branch.** The graded versions are
+> `dedicated` (Part A) and `listen` (Part B). The code and steps for both are documented below.
 
 Sumo Push is a two-player, server-authoritative sumo game. Two players stand on a round
 platform and push each other off it. The first player to score **5 falls** wins. The game is
