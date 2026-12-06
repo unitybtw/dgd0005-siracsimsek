@@ -133,7 +133,8 @@ automatically. If you use a normal player as the server program, start it with:
 
 The log must contain `[Server] Server ready (30 Hz)`. Find the server computer's LAN IP (for
 example `ipconfig` on Windows or `ipconfig getifaddr en0` on macOS). The port is **7770** by
-default; `-port 7771` changes it.
+default; `-port 7771` changes it, and the clients must then start with the same `-port 7771`.
+The join panel shows the port the client will use.
 
 ### A3. Join with two clients
 
