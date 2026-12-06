@@ -39,7 +39,7 @@ port 7770.
 The text below documents the earlier Pong coursework. It is kept for history and is not the
 final project.
 
-Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains in the HUD for the Week 6 path. The Week 6 sections below are historical. `main` is kept in sync with `p2p` so the default branch shows the same submission; the graded branch is `p2p`.
+Branch `p2p` is **Homework 5**. Unity **6000.3.2f1**, Universal 3D, FishNet's official **4.7.3** tag (release title **4.7.3R**), transport **FishyEOS** (Epic Online Services P2P), tick rate **30**. The P2P flow uses no IP or Relay join code; the legacy Relay UI remains in the HUD for the Week 6 path. The Week 6 sections below are historical. The homework is preserved on branch `p2p`; `main` now shows this final project, so the repository link opens on Sumo Push.
 
 Each player owns one spawned paddle and sends only an input axis to its owner-only ServerRpc at 30 Hz. The server rejects NaN and spectator input, clamps the axis to [-1, 1], accepts at most one input per paddle inside a 30 ms window, enforces a 1 s serve rate limit (`TOO FAST` `TargetRpc` refusal), and moves/clamps the paddle at 8 units/s. Paddle and ball NetworkTransforms both have Client Authoritative off and send the server's position back to everybody, including the owner. The server also decides ball simulation, serve and score; extra clients spectate.
 
