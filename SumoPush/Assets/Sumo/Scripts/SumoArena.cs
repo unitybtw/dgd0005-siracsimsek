@@ -9,10 +9,13 @@ public static class SumoArena
     public const int WinningScore = 5;
 
     // Movement rules, shared by the server simulation and the client prediction.
-    public const float Acceleration = 30f;
-    public const float MaxSpeed = 6f;
+    public const float Acceleration = 34f;
+    public const float MaxSpeed = 5.5f;
     public const float DashSpeed = 10.5f;
-    public const float Friction = 2.2f;
+    // Enough slide to keep momentum, but short enough to stop before the edge:
+    // from full speed the body stops in about 0.6 s / 1.7 m.
+    public const float Friction = 9f;
+    public const float DashCooldown = 1f;
 
     public static readonly Vector3 BlueSpawn = new Vector3(-3f, SpawnY, 0f);
     public static readonly Vector3 OrangeSpawn = new Vector3(3f, SpawnY, 0f);
