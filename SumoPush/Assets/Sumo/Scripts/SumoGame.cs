@@ -202,12 +202,13 @@ public class SumoGame : NetworkBehaviour
         if (edge > SumoArena.Radius - 1.6f)
             direction = Vector2.Lerp(direction, -ai.Flat.normalized, 0.8f).normalized;
 
-        ai.ServerSetAiInput(direction);
+        // A little gentler than a human: slightly slower steering and a longer dash pause.
+        ai.ServerSetAiInput(direction * 0.85f);
 
         double now = TimeManager.TicksToTime();
         if (now >= _aiDashAt && toTarget.magnitude < 2.4f && edge < SumoArena.Radius - 1.4f)
         {
-            _aiDashAt = now + 1.6;
+            _aiDashAt = now + 2.2;
             ai.ServerAiDash();
         }
     }
@@ -313,7 +314,7 @@ public class SumoGame : NetworkBehaviour
         if (Blue.IsFalling || Orange.IsFalling) return;
         Vector2 delta = Orange.Flat - Blue.Flat;
         float distance = delta.magnitude;
-        float contact = SumoArena.PlayerRadius * 2.4f;
+        float contact = SumoArena.PlayerRadius * 3.0f;
         if (distance < 0.0001f || distance >= contact) return;
 
         Vector2 normal = delta / distance;

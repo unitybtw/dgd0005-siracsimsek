@@ -93,10 +93,22 @@ If the scene is ever missing, the menu **Sumo → Rebuild scene** regenerates it
 | `1` | cheat attempt: add one point |
 | `2` | cheat attempt: long-range push |
 | `3` | cheat attempt: 10× speed |
-| `Esc` (editor) | release the mouse |
+| `Esc` | pause menu (settings, demo buttons, leave) |
 
-On screen the left panel shows the score, the round, the role of the local player, the RTT in
-milliseconds, the last server events, and the cheat/host buttons.
+On screen the HUD shows the score, the round, the countdown, the RTT in milliseconds and the
+dash meter. `Esc` opens the menu, which also holds the settings (master volume, camera shake)
+and the demo buttons used in the videos (latency, host-only actions, cheat attempts, server
+log).
+
+**Front-end.** The game starts on a title screen: **Play vs Computer**, **Host Match**,
+**Join Match**, **Settings**, **Quit**. *Play vs Computer* starts a listen host and lets the
+server drive the free body, so one person can play alone. A second human who joins always
+takes the body back from the computer. The dedicated version has **Start Server** and **Join
+Server** instead.
+
+**Presentation.** The round starts with a 3-2-1-GO countdown, the score and winner are
+announced on both screens, the camera shakes on impacts, the bodies lean and squash, and all
+sounds and the ambient taiko loop are generated procedurally at runtime (no audio assets).
 
 **How the game decides things.** Clients only send a movement axis and a "dash" request to the
 server. The server integrates velocity, resolves body-to-body contact, decides when a player
@@ -172,10 +184,10 @@ There is no separate server program. One player is the host.
 
 The HUD shows the real FishNet `RoundTripTime` in milliseconds. To test at 150 ms:
 
-- Click **Simulate 150 ms latency** on one instance. It adds 150 ms to that instance's
-  outgoing path, and the HUD then shows roughly 150–200 ms RTT (the loopback test adds the
-  30 Hz tick time on top). Enable it on **one side only**; enabling it on both sides doubles
-  the delay.
+- Open the menu (`Esc`) on one instance and click **Simulate 150 ms latency**. It adds
+  150 ms to that instance's outgoing path, and the HUD then shows roughly 150–200 ms RTT (the
+  loopback test adds the 30 Hz tick time on top). Enable it on **one side only**; enabling it
+  on both sides doubles the delay.
 - Or start an instance with `-latency 150`:
 
   ```bash
@@ -237,11 +249,15 @@ Both builds accept command-line flags. This is how the checks in `Docs/VERIFY.md
 # listen host + guest, then the host leaves
 ./SumoPush -batchmode -nographics -host -port 7771 -bot -hostactions -quitAfter 16
 ./SumoPush -batchmode -nographics -client -address 127.0.0.1 -port 7771 -bot -guestattempt -quitAfter 20
+
+# dedicated server with the computer opponent (practice mode)
+./SumoPush -batchmode -nographics -server -port 7770 -ai
 ```
 
 `-bot` makes a client walk BLUE off the edge and send the three cheat RPCs; `-hostactions`
 makes a host reset the match and kick the guest; `-guestattempt` makes a guest try a host-only
-action; `-latency 150` turns on the 150 ms latency simulation; `-quitAfter N` stops the process.
+action; `-ai` lets the server drive the free body; `-latency 150` turns on the 150 ms latency
+simulation; `-quitAfter N` stops the process.
 These flags are test-only and do not change normal play.
 
 ## Troubleshooting

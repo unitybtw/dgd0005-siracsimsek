@@ -9,7 +9,8 @@ public class SumoSfx : MonoBehaviour
     public static SumoSfx Instance;
 
     private AudioSource _source;
-    private AudioClip _dash, _hit, _fall, _score, _win, _beep, _go;
+    private AudioSource _musicSource;
+    private AudioClip _dash, _hit, _fall, _score, _win, _beep, _go, _music;
 
     private void Awake()
     {
@@ -31,6 +32,15 @@ public class SumoSfx : MonoBehaviour
         _win = Notes("win", new[] { 523f, 659f, 784f, 1046f }, 0.14f, 0.32f);
         _beep = Sweep("beep", 0.09f, 660f, 660f, 0.22f);
         _go = Sweep("go", 0.22f, 990f, 990f, 0.28f);
+
+        _music = MakeMusic();
+        _musicSource = gameObject.AddComponent<AudioSource>();
+        _musicSource.clip = _music;
+        _musicSource.loop = true;
+        _musicSource.volume = 0.35f;
+        _musicSource.playOnAwake = false;
+        _musicSource.spatialBlend = 0f;
+        _musicSource.Play();
     }
 
     private void OnDestroy()
@@ -69,6 +79,58 @@ public class SumoSfx : MonoBehaviour
             data[i] = wave * envelope * volume;
         }
         AudioClip clip = AudioClip.Create(name, count, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    /// <summary>A seamless 16 second ambient taiko loop, generated from drums, bass and a
+    /// pentatonic pluck. No music assets are needed.</summary>
+    private static AudioClip MakeMusic()
+    {
+        const int rate = 44100;
+        const float seconds = 16f;
+        const float beat = seconds / 24f;
+        int count = Mathf.RoundToInt(seconds * rate);
+        float[] data = new float[count];
+        int[] scale = { 0, 3, 5, 7, 10 };
+        int[] tune = { 0, 2, 4, 3, 2, 4, 5, 0 };
+
+        for (int i = 0; i < count; i++)
+        {
+            float t = i / (float)rate;
+            float sample = 0f;
+
+            sample += Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.05f
+                      * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * t / 8f));
+            sample += Mathf.Sin(2f * Mathf.PI * 164.81f * t) * 0.025f;
+
+            int noteIndex = Mathf.FloorToInt(t / (beat * 3f)) % tune.Length;
+            float noteAge = t - noteIndex * beat * 3f;
+            if (noteAge < 1.2f)
+            {
+                int degree = tune[noteIndex];
+                int semitones = degree < scale.Length ? scale[degree] : 12 + scale[degree - scale.Length];
+                float hz = 220f * Mathf.Pow(2f, semitones / 12f);
+                sample += Mathf.Sin(2f * Mathf.PI * hz * noteAge) * Mathf.Exp(-noteAge * 4f) * 0.08f;
+            }
+
+            float beatAge = t % beat;
+            if ((int)(t / beat) % 2 == 0)
+            {
+                sample += Mathf.Sin(2f * Mathf.PI * 55f * beatAge) * Mathf.Exp(-beatAge * 8f) * 0.12f;
+                float noise = Mathf.PerlinNoise(i * 0.09f, 0.5f) * 2f - 1f;
+                sample += noise * Mathf.Exp(-beatAge * 18f) * 0.05f;
+            }
+
+            data[i] = sample;
+        }
+
+        float peak = 0f;
+        foreach (float value in data) peak = Mathf.Max(peak, Mathf.Abs(value));
+        if (peak > 0.0001f)
+            for (int i = 0; i < count; i++) data[i] = data[i] / peak * 0.8f;
+
+        AudioClip clip = AudioClip.Create("music", count, 1, rate, false);
         clip.SetData(data, 0);
         return clip;
     }

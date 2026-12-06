@@ -5,9 +5,8 @@ using FishNet.Transporting;
 using UnityEngine;
 
 /// <summary>
-/// IMGUI control room. No prefabs or canvas needed, so the same scene works in both builds.
-/// The big score and the centre announcements are for the players; the left panel keeps the
-/// connection controls and the demonstration buttons.
+/// In-game HUD: the big score, the round announcements, the latency readout and the dash
+/// meter. The connection controls live in <see cref="SumoMenu"/>.
 /// </summary>
 public class SumoHud : MonoBehaviour
 {
@@ -17,11 +16,6 @@ public class SumoHud : MonoBehaviour
     private static float flashUntil;
 
     private NetworkManager manager;
-    private string address = "127.0.0.1";
-    private bool clientWasStarted;
-    private Vector2 scroll;
-
-    private GUIStyle title, big, body, small, score, centred;
     private int _lastCountdown = -2;
     private int _lastBlue = -1, _lastOrange = -1;
     private string _lastWinner = string.Empty;
@@ -78,13 +72,8 @@ public class SumoHud : MonoBehaviour
 
     private void OnClientState(ClientConnectionStateArgs args)
     {
-        if (args.ConnectionState == LocalConnectionState.Started)
-        {
-            clientWasStarted = true;
-            return;
-        }
-        if (args.ConnectionState != LocalConnectionState.Stopped || !clientWasStarted) return;
-        clientWasStarted = false;
+        if (args.ConnectionState == LocalConnectionState.Started) return;
+        if (args.ConnectionState != LocalConnectionState.Stopped) return;
         Flash(SumoMode.Dedicated ? "SERVER CLOSED" : "HOST LEFT");
     }
 
@@ -97,31 +86,25 @@ public class SumoHud : MonoBehaviour
     private void OnGUI()
     {
         if (manager == null) return;
-        if (title == null)
-        {
-            title = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold };
-            big = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold };
-            body = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
-            small = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true };
-            score = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold };
-            centred = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 46,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-            };
-        }
+        SumoUi.Init();
 
         float scale = Mathf.Clamp(Screen.height / 720f, 0.7f, 1.7f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
         float width = Screen.width / scale;
         float height = Screen.height / scale;
 
+        if (!manager.IsClientStarted)
+        {
+            DrawFlashes(width, height);
+            return;
+        }
+        if (SumoMenu.Paused) return;
+
         DrawScore(width);
         DrawAnnouncement(width, height);
-        DrawPanel(height);
-
-        EditingAddress = GUI.GetNameOfFocusedControl() == "Address";
+        DrawStatus(width);
+        DrawDash(width, height);
+        DrawFlashes(width, height);
     }
 
     private void DrawScore(float width)
@@ -132,18 +115,19 @@ public class SumoHud : MonoBehaviour
         GUILayout.BeginArea(new Rect(width * 0.5f - 280f, 10f, 560f, 80f), GUI.skin.box);
         GUILayout.BeginHorizontal();
         GUILayout.FlexibleSpace();
+
+        Color previous = GUI.color;
         GUI.color = SumoArena.SlotColor(0);
-        GUILayout.Label($"BLUE {game.BlueScore.Value}", score);
+        GUILayout.Label($"BLUE {game.BlueScore.Value}", SumoUi.Big);
         GUI.color = Color.white;
-        GUILayout.Label(":", score);
+        GUILayout.Label(":", SumoUi.Big);
         GUI.color = SumoArena.SlotColor(1);
-        GUILayout.Label($"{game.OrangeScore.Value} ORANGE", score);
-        GUI.color = Color.white;
+        GUILayout.Label($"{game.OrangeScore.Value} ORANGE", SumoUi.Big);
+        GUI.color = previous;
+
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
-
-        GUILayout.Label($"ROUND {game.Round.Value}   ·   FIRST TO {SumoArena.WinningScore}" +
-                        $"   ·   {SumoMode.Label}", small);
+        GUILayout.Label($"ROUND {game.Round.Value}   ·   FIRST TO {SumoArena.WinningScore}", SumoUi.Small);
         GUILayout.EndArea();
     }
 
@@ -159,7 +143,7 @@ public class SumoHud : MonoBehaviour
             if (countdown > 0)
             {
                 text = countdown.ToString();
-                colour = new Color(1f, 0.86f, 0.35f);
+                colour = SumoUi.Accent;
             }
             else if (countdown == 0)
             {
@@ -171,150 +155,58 @@ public class SumoHud : MonoBehaviour
                 text = game.Winner.Value + " WINS";
                 colour = game.Winner.Value == "BLUE" ? SumoArena.SlotColor(0) : SumoArena.SlotColor(1);
             }
-            else if (manager.IsClientStarted && !game.MatchActive.Value)
+            else if (!game.MatchActive.Value)
             {
                 text = "WAITING FOR PLAYERS";
                 colour = new Color(0.8f, 0.85f, 1f);
             }
         }
 
-        if (text == null && flashes.Count > 0)
-        {
-            text = flashes[flashes.Count - 1];
-            colour = new Color(1f, 0.75f, 0.35f);
-        }
         if (text == null) return;
-
+        Color previous = GUI.color;
         GUI.color = colour;
-        GUI.Label(new Rect(0f, height * 0.34f, width, 90f), text, centred);
-        GUI.color = Color.white;
+        GUI.Label(new Rect(0f, height * 0.32f, width, 90f), text, SumoUi.Centred);
+        GUI.color = previous;
     }
 
-    private void DrawPanel(float height)
+    private void DrawStatus(float width)
     {
-        GUILayout.BeginArea(new Rect(16, 16, 350, height - 32), GUI.skin.box);
-        scroll = GUILayout.BeginScrollView(scroll);
+        if (!manager.IsClientStarted) return;
+        GUILayout.BeginArea(new Rect(width - 250f, 10f, 230f, 70f), GUI.skin.box);
+        string role = LocalPlayer != null ? SumoArena.SlotName(LocalPlayer.Slot) : "SPECTATOR";
+        GUILayout.Label($"You: {role}", SumoUi.Body);
+        GUILayout.Label($"RTT {manager.TimeManager.RoundTripTime} ms", SumoUi.Small);
+        GUILayout.Label(SumoMode.Label, SumoUi.Small);
+        GUILayout.EndArea();
+    }
 
-        SumoGame game = SumoGame.Instance;
-        bool serverUp = manager.IsServerStarted;
-        bool clientUp = manager.IsClientStarted;
+    private void DrawDash(float width, float height)
+    {
+        if (LocalPlayer == null) return;
+        float ready = LocalPlayer.DashReady01;
+        float barWidth = 220f;
+        float x = width * 0.5f - barWidth * 0.5f;
+        float y = height - 70f;
 
-        GUILayout.Label("SUMO PUSH", title);
-        GUILayout.Label($"{SumoMode.Label} / FishNet 30 Hz", small);
+        Color previous = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.5f);
+        GUI.DrawTexture(new Rect(x, y, barWidth, 14f), Texture2D.whiteTexture);
+        GUI.color = ready >= 1f ? SumoUi.Accent : new Color(0.4f, 0.55f, 0.9f);
+        GUI.DrawTexture(new Rect(x + 2f, y + 2f, (barWidth - 4f) * ready, 10f), Texture2D.whiteTexture);
+        GUI.color = previous;
 
-        string rtt = clientUp ? $"{manager.TimeManager.RoundTripTime} ms" : "--";
-        int clients = serverUp ? manager.ServerManager.Clients.Count : 0;
-        GUILayout.Label($"Server: {(serverUp ? "ONLINE" : "offline")} ({clients} client(s))", body);
-        GUILayout.Label($"Client: {(clientUp ? "ONLINE" : "offline")}   RTT: {rtt}", body);
+        GUI.Label(new Rect(x, y - 22f, barWidth, 20f), ready >= 1f ? "SPACE  DASH" : "DASH...", SumoUi.Small);
+    }
 
-        if (!clientUp)
-        {
-            ushort port = manager.TransportManager.Transport.GetPort();
-            GUILayout.Label($"{(SumoMode.Dedicated ? "Server" : "Host")} IP (port {port})", small);
-            GUI.SetNextControlName("Address");
-            address = GUILayout.TextField(address, 64);
-            if (GUILayout.Button($"Join {(SumoMode.Dedicated ? "Server" : "Host")}", GUILayout.Height(30)))
-            {
-                GUI.FocusControl(null);
-                manager.TransportManager.Transport.SetClientAddress(address.Trim());
-                manager.ClientManager.StartConnection();
-            }
-        }
-        else if (GUILayout.Button("Leave", GUILayout.Height(28)))
-        {
-            manager.ClientManager.StopConnection();
-        }
-
-        if (!serverUp)
-        {
-            if (!SumoMode.Dedicated || Application.isEditor)
-            {
-                if (GUILayout.Button(SumoMode.StartLabel, GUILayout.Height(30)))
-                {
-                    GUI.FocusControl(null);
-                    manager.ServerManager.StartConnection();
-                    if (!SumoMode.Dedicated)
-                    {
-                        manager.TransportManager.Transport.SetClientAddress("127.0.0.1");
-                        manager.ClientManager.StartConnection();
-                    }
-                }
-            }
-            else
-            {
-                GUILayout.Label("Dedicated build: server starts automatically (or run with -server).", small);
-            }
-        }
-        else if (GUILayout.Button(SumoMode.StopLabel, GUILayout.Height(28)))
-        {
-            manager.ClientManager.StopConnection();
-            manager.ServerManager.StopConnection(true);
-        }
-
-        bool simulated = manager.TransportManager.LatencySimulator.GetEnabled();
-        if (GUILayout.Button(simulated ? "Latency 150 ms: ON" : "Simulate 150 ms latency", GUILayout.Height(26)))
-        {
-            manager.TransportManager.LatencySimulator.SetLatency(150);
-            manager.TransportManager.LatencySimulator.SetEnabled(!simulated);
-            Flash(simulated
-                ? "Latency simulation OFF"
-                : "Latency ON: 150 ms (enable it on one side only)");
-        }
-
-        if (game != null)
-        {
-            GUILayout.Space(6);
-            string role = LocalPlayer != null
-                ? SumoArena.SlotName(LocalPlayer.Slot)
-                : (clientUp ? "SPECTATOR" : "-");
-            GUILayout.Label($"You: {role}    Round {game.Round.Value}", body);
-            GUILayout.Label($"Cheats refused: {game.CheatsRefused.Value}" +
-                            (game.AiOn.Value ? "    Computer: ON" : ""), small);
-
-            if (game.MatchActive.Value) GUILayout.Label("LIVE - push the other player off", small);
-            else if (!string.IsNullOrEmpty(game.Winner.Value)) GUILayout.Label($"{game.Winner.Value} WINS", body);
-            else if (serverUp) GUILayout.Label("Waiting for two players", small);
-        }
-
-        bool isHost = !SumoMode.Dedicated && serverUp && clientUp
-                      && LocalPlayer != null && LocalPlayer.Owner != null && LocalPlayer.Owner.IsLocalClient;
-        if (isHost)
-        {
-            GUILayout.Space(6);
-            GUILayout.Label("HOST-ONLY (the guest cannot)", small);
-            if (GUILayout.Button("Reset Match")) LocalPlayer.RequestHostReset();
-            if (GUILayout.Button("Kick Guest")) LocalPlayer.RequestHostKick();
-            if (GUILayout.Button(game != null && game.AiOn.Value ? "Stop Computer" : "Play vs Computer"))
-                LocalPlayer.RequestComputer();
-        }
-        else if (!SumoMode.Dedicated && clientUp && LocalPlayer != null)
-        {
-            GUILayout.Space(6);
-            GUILayout.Label("HOST-ONLY: reset / kick / computer belong to the host", small);
-        }
-
-        if (LocalPlayer != null && clientUp)
-        {
-            GUILayout.Space(6);
-            GUILayout.Label("CHEAT ATTEMPTS (the server refuses these)", small);
-            if (GUILayout.Button("1  +1 score (cheat)")) LocalPlayer.RequestCheatScore();
-            if (GUILayout.Button("2  long push (cheat)")) LocalPlayer.RequestCheatPush();
-            if (GUILayout.Button("3  speed x10 (cheat)")) LocalPlayer.RequestCheatSpeed();
-        }
-
-        GUILayout.Space(6);
-        GUILayout.Label("WASD / arrows move, SPACE dashes.", small);
-
-        if (game != null && game.Feed.Count > 0)
-        {
-            GUILayout.Space(6);
-            GUILayout.Label("SERVER LOG", small);
-            foreach (string line in game.Feed) GUILayout.Label(line, small);
-        }
-
-        foreach (string message in flashes) GUILayout.Label(">> " + message, body);
-
-        GUILayout.EndScrollView();
+    private void DrawFlashes(float width, float height)
+    {
+        if (flashes.Count == 0) return;
+        GUILayout.BeginArea(new Rect(width * 0.5f - 300f, height - 150f, 600f, 120f));
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 0.75f, 0.35f);
+        foreach (string message in flashes)
+            GUILayout.Label(">> " + message, SumoUi.Body);
+        GUI.color = previous;
         GUILayout.EndArea();
     }
 }

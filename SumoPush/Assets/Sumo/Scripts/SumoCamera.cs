@@ -6,6 +6,8 @@ using UnityEngine;
 /// </summary>
 public class SumoCamera : MonoBehaviour
 {
+    public static bool ShakeEnabled = true;
+
     private static SumoCamera _instance;
 
     private Camera _camera;
@@ -51,7 +53,7 @@ public class SumoCamera : MonoBehaviour
 
     public static void Shake(float amount)
     {
-        if (_instance == null) return;
+        if (_instance == null || !ShakeEnabled) return;
         amount = Mathf.Clamp(amount, 0f, 1f);
         _instance._shake = Mathf.Max(_instance._shake, amount);
         _instance._punch = Mathf.Max(_instance._punch, amount);
