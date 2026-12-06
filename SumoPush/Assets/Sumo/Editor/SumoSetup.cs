@@ -161,6 +161,7 @@ public static class SumoSetup
         managerObject.AddComponent<SumoBot>();
         managerObject.AddComponent<SumoHud>();
         managerObject.AddComponent<SumoMenu>();
+        managerObject.AddComponent<SumoPerformance>();
         managerObject.AddComponent<SumoSfx>();
 
         MakePostProcessing();
@@ -290,12 +291,13 @@ public static class SumoSetup
         player.networkTransform = networkTransform;
         player.trail = trail;
 
-        List<Renderer> tinted = AttachModel(playerObject, "Assets/Sumo/Models/SumoWrestler.fbx",
-            bodyMaterial, beltMaterial, hairMaterial);
-        if (tinted.Count > 0)
+        GameObject model = AttachModel(playerObject, "Assets/Sumo/Models/SumoWrestler.fbx",
+            bodyMaterial, beltMaterial, hairMaterial, out List<Renderer> tinted);
+        if (model != null)
         {
             renderer.enabled = false;
             player.modelRenderers = tinted.ToArray();
+            player.modelRoot = model.transform;
         }
         return player;
     }
@@ -305,13 +307,13 @@ public static class SumoSetup
     /// height and drops it onto the parent's feet. Returns the renderers that should be
     /// tinted with the team colour (an empty list when the model is missing).
     /// </summary>
-    private static List<Renderer> AttachModel(GameObject parent, string path,
-        Material bodyMaterial, Material beltMaterial, Material hairMaterial)
+    private static GameObject AttachModel(GameObject parent, string path,
+        Material bodyMaterial, Material beltMaterial, Material hairMaterial, out List<Renderer> tinted)
     {
-        var tinted = new List<Renderer>();
-        if (!File.Exists(path)) return tinted;
+        tinted = new List<Renderer>();
+        if (!File.Exists(path)) return null;
         var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-        if (asset == null) return tinted;
+        if (asset == null) return null;
 
         var model = (GameObject)PrefabUtility.InstantiatePrefab(asset);
         model.transform.SetParent(parent.transform, false);
@@ -342,7 +344,7 @@ public static class SumoSetup
             renderer.sharedMaterial = resolved;
             if (resolved == bodyMaterial) tinted.Add(renderer);
         }
-        return tinted;
+        return model;
     }
 
     private static bool CombinedBounds(GameObject root, out Bounds bounds)
