@@ -85,6 +85,6 @@ public class SumoBot : MonoBehaviour
         }
 
         // Blue walks outward (negative X) and falls; orange holds position.
-        player.RequestInput(player.Slot == 0 ? new Vector2(-1f, 0f) : Vector2.zero);
+        player.RequestInput(player.Slot == 0 ? new Vector2(-1f, 0f) : new Vector2(1f, 0f));
     }
 }
