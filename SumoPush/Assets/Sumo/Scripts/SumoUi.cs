@@ -56,6 +56,35 @@ public static class SumoUi
         Field = new GUIStyle(GUI.skin.textField) { fontSize = 15, padding = new RectOffset(8, 8, 6, 6) };
     }
 
+    public static float Ease(float t)
+    {
+        t = Mathf.Clamp01(t);
+        return 1f - Mathf.Pow(1f - t, 3f);
+    }
+
+    /// <summary>Draws a label scaled around its own centre (for pop-in animations).</summary>
+    public static void DrawScaledLabel(Rect rect, string text, GUIStyle style, Color colour, float scale)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Matrix4x4 previous = GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(rect.center, Quaternion.identity, new Vector3(scale, scale, 1f)) * GUI.matrix;
+        Color previousColour = GUI.color;
+        GUI.color = colour;
+        GUI.Label(rect, text, style);
+        GUI.color = previousColour;
+        GUI.matrix = previous;
+    }
+
+    /// <summary>A faint highlight over the control under the mouse.</summary>
+    public static void HoverGlow(Rect rect)
+    {
+        if (!rect.Contains(Event.current.mousePosition)) return;
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.1f);
+        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
     public static void Label(string text, GUIStyle style, Color colour)
     {
         Color previous = GUI.color;
@@ -70,6 +99,7 @@ public static class SumoUi
         GUI.backgroundColor = tint;
         bool pressed = GUILayout.Button(text, ButtonStyle, GUILayout.Height(height));
         GUI.backgroundColor = previous;
+        HoverGlow(GUILayoutUtility.GetLastRect());
         return pressed;
     }
 

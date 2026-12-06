@@ -19,6 +19,8 @@ public class SumoHud : MonoBehaviour
     private int _lastCountdown = -2;
     private int _lastBlue = -1, _lastOrange = -1;
     private string _lastWinner = string.Empty;
+    private float _countdownShownAt;
+    private float _winnerShownAt;
 
     private void Start()
     {
@@ -56,6 +58,7 @@ public class SumoHud : MonoBehaviour
         {
             if (countdown == 3 || countdown == 2 || countdown == 1) SumoSfx.Beep();
             else if (countdown == 0) SumoSfx.Go();
+            _countdownShownAt = Time.unscaledTime;
             _lastCountdown = countdown;
         }
 
@@ -66,7 +69,11 @@ public class SumoHud : MonoBehaviour
         _lastOrange = orange;
 
         string winner = game.Winner.Value;
-        if (!string.IsNullOrEmpty(winner) && string.IsNullOrEmpty(_lastWinner)) SumoSfx.Win();
+        if (!string.IsNullOrEmpty(winner) && string.IsNullOrEmpty(_lastWinner))
+        {
+            SumoSfx.Win();
+            _winnerShownAt = Time.unscaledTime;
+        }
         _lastWinner = winner;
     }
 
@@ -136,6 +143,8 @@ public class SumoHud : MonoBehaviour
         SumoGame game = SumoGame.Instance;
         string text = null;
         Color colour = Color.white;
+        bool pop = false;
+        float shownAt = 0f;
 
         if (game != null)
         {
@@ -144,16 +153,22 @@ public class SumoHud : MonoBehaviour
             {
                 text = countdown.ToString();
                 colour = SumoUi.Accent;
+                pop = true;
+                shownAt = _countdownShownAt;
             }
             else if (countdown == 0)
             {
                 text = "GO!";
                 colour = new Color(0.45f, 1f, 0.45f);
+                pop = true;
+                shownAt = _countdownShownAt;
             }
             else if (!string.IsNullOrEmpty(game.Winner.Value))
             {
                 text = game.Winner.Value + " WINS";
                 colour = game.Winner.Value == "BLUE" ? SumoArena.SlotColor(0) : SumoArena.SlotColor(1);
+                pop = true;
+                shownAt = _winnerShownAt;
             }
             else if (!game.MatchActive.Value)
             {
@@ -163,10 +178,9 @@ public class SumoHud : MonoBehaviour
         }
 
         if (text == null) return;
-        Color previous = GUI.color;
-        GUI.color = colour;
-        GUI.Label(new Rect(0f, height * 0.32f, width, 90f), text, SumoUi.Centred);
-        GUI.color = previous;
+
+        float scale = pop ? Mathf.Lerp(1.4f, 1f, SumoUi.Ease((Time.unscaledTime - shownAt) / 0.3f)) : 1f;
+        SumoUi.DrawScaledLabel(new Rect(0f, height * 0.32f, width, 90f), text, SumoUi.Centred, colour, scale);
     }
 
     private void DrawStatus(float width)
