@@ -98,7 +98,8 @@ public class SumoHud : MonoBehaviour
 
         if (!clientUp)
         {
-            GUILayout.Label($"{(SumoMode.Dedicated ? "Server" : "Host")} IP (port 7770)", small);
+            ushort port = manager.TransportManager.Transport.GetPort();
+            GUILayout.Label($"{(SumoMode.Dedicated ? "Server" : "Host")} IP (port {port})", small);
             GUI.SetNextControlName("Address");
             address = GUILayout.TextField(address, 64);
             if (GUILayout.Button($"Join {(SumoMode.Dedicated ? "Server" : "Host")}", GUILayout.Height(30)))
