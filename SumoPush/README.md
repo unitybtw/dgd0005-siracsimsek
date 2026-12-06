@@ -144,8 +144,9 @@ On each player computer start `SumoPush`. In the left panel:
 
 1. Type the server IP in the **Server IP (port 7770)** field.
 2. Click **Join Server**.
-3. The first client is **BLUE**, the second is **ORANGE**. A third client becomes a
-   **SPECTATOR** and receives the live score and event feed.
+3. The server assigns one client **BLUE** and the other **ORANGE**; the panel shows which
+   colour you are. A third client becomes a **SPECTATOR** and receives the live score and
+   event feed.
 
 The quickest local check is to open two client windows on one computer and use
 `127.0.0.1`. The graded video must use two different physical computers.
