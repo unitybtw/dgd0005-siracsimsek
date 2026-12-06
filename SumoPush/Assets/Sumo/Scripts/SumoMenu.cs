@@ -140,7 +140,7 @@ public class SumoMenu : MonoBehaviour
     {
         if (!SumoMode.Dedicated)
         {
-            if (SumoUi.Button("PLAY VS COMPUTER", SumoUi.Accent)) { _message = string.Empty; StartHost(true); return; }
+            if (SumoUi.Button("PLAY OFFLINE VS BOT", SumoUi.Accent)) { _message = string.Empty; StartHost(true); return; }
             if (SumoUi.Button("HOST MATCH", SumoUi.Blue)) { _message = string.Empty; StartHost(false); return; }
         }
         else
@@ -160,6 +160,7 @@ public class SumoMenu : MonoBehaviour
         if (SumoUi.Button("QUIT", new Color(0.35f, 0.25f, 0.25f))) Quit();
 
         GUILayout.Space(14f);
+        SumoUi.Label("Offline practice: no internet or second player needed.", SumoUi.Small, SumoUi.Dim);
         SumoUi.Label("WASD / arrows move, SPACE dashes, ESC opens the menu.", SumoUi.Small, SumoUi.Dim);
         SumoUi.Label("First to 5 falls wins.", SumoUi.Small, SumoUi.Dim);
     }
