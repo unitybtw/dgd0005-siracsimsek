@@ -14,6 +14,7 @@ public class SumoPlayer : NetworkBehaviour
     [Tooltip("0 = BLUE, 1 = ORANGE. Scene objects have a fixed slot.")]
     public int slot;
     public Renderer bodyRenderer;
+    public Renderer[] modelRenderers;
     public NetworkTransform networkTransform;
     public TrailRenderer trail;
 
@@ -30,11 +31,14 @@ public class SumoPlayer : NetworkBehaviour
     private Vector3 _lastPosition;
     private float _speed;
     private float _squash;
+    private float _dashReadyAtLocal;
 
     public int Slot => slot;
     public bool IsFalling => _falling;
     public Vector2 Flat => new Vector2(transform.position.x, transform.position.z);
     public Vector2 Velocity => _velocity;
+    /// <summary>0..1 fill for the local dash meter. Only meaningful for the owner.</summary>
+    public float DashReady01 => 1f - Mathf.Clamp01((_dashReadyAtLocal - Time.time) / 1.2f);
     private SumoGame Game => SumoGame.Instance;
     private Vector3 SpawnPoint => slot == 0 ? SumoArena.BlueSpawn : SumoArena.OrangeSpawn;
 
@@ -255,6 +259,7 @@ public class SumoPlayer : NetworkBehaviour
     {
         _squash = 1f;
         SumoSfx.Dash();
+        if (IsOwner) _dashReadyAtLocal = Time.time + 1.2f;
     }
 
     [ServerRpc]
@@ -343,13 +348,26 @@ public class SumoPlayer : NetworkBehaviour
 
     private void Paint()
     {
-        if (bodyRenderer == null) return;
-        _paint ??= new MaterialPropertyBlock();
-        bodyRenderer.GetPropertyBlock(_paint);
         Color color = SumoArena.SlotColor(slot);
-        _paint.SetColor("_BaseColor", color);
-        _paint.SetColor("_Color", color);
-        bodyRenderer.SetPropertyBlock(_paint);
+        _paint ??= new MaterialPropertyBlock();
+        if (bodyRenderer != null)
+        {
+            bodyRenderer.GetPropertyBlock(_paint);
+            _paint.SetColor("_BaseColor", color);
+            _paint.SetColor("_Color", color);
+            bodyRenderer.SetPropertyBlock(_paint);
+        }
+        if (modelRenderers != null)
+        {
+            foreach (Renderer renderer in modelRenderers)
+            {
+                if (renderer == null) continue;
+                renderer.GetPropertyBlock(_paint);
+                _paint.SetColor("_BaseColor", color);
+                _paint.SetColor("_Color", color);
+                renderer.SetPropertyBlock(_paint);
+            }
+        }
 
         if (trail != null)
         {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using FishNet.Component.Transforming;
@@ -33,6 +34,13 @@ public static class SumoSetup
         Material markerMaterial = MakeMaterial("Assets/Sumo/Materials/SumoMarker.mat", new Color(0.85f, 0.9f, 1f), 0.6f, glow: 1.4f);
         Material groundMaterial = MakeMaterial("Assets/Sumo/Materials/SumoGround.mat", new Color(0.02f, 0.025f, 0.04f), 0.05f);
         Material trailMaterial = MakeTrailMaterial("Assets/Sumo/Materials/SumoTrail.mat");
+        Material bodyMaterial = MakeMaterial("Assets/Sumo/Materials/SumoBody.mat", Color.white, 0.55f);
+        Material beltMaterial = MakeMaterial("Assets/Sumo/Materials/SumoBelt.mat", new Color(0.95f, 0.8f, 0.35f), 0.6f, glow: 0.5f);
+        Material hairMaterial = MakeMaterial("Assets/Sumo/Materials/SumoHair.mat", new Color(0.06f, 0.05f, 0.05f), 0.3f);
+        Material woodMaterial = MakeMaterial("Assets/Sumo/Materials/SumoWood.mat", new Color(0.65f, 0.16f, 0.1f), 0.35f);
+        Material glowMaterial = MakeMaterial("Assets/Sumo/Materials/SumoLantern.mat", new Color(1f, 0.75f, 0.35f), 0.6f, glow: 3f);
+        Material stoneMaterial = MakeMaterial("Assets/Sumo/Materials/SumoStone.mat", new Color(0.35f, 0.36f, 0.4f), 0.25f);
+        Material roofMaterial = MakeMaterial("Assets/Sumo/Materials/SumoRoof.mat", new Color(0.08f, 0.07f, 0.08f), 0.35f);
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         ConfigureLighting();
@@ -104,8 +112,19 @@ public static class SumoSetup
         ground.GetComponent<Renderer>().sharedMaterial = groundMaterial;
         Object.DestroyImmediate(ground.GetComponent<Collider>());
 
-        SumoPlayer blue = MakePlayer("Blue", 0, SumoArena.BlueSpawn, trailMaterial);
-        SumoPlayer orange = MakePlayer("Orange", 1, SumoArena.OrangeSpawn, trailMaterial);
+        SumoPlayer blue = MakePlayer("Blue", 0, SumoArena.BlueSpawn, trailMaterial, bodyMaterial, beltMaterial, hairMaterial);
+        SumoPlayer orange = MakePlayer("Orange", 1, SumoArena.OrangeSpawn, trailMaterial, bodyMaterial, beltMaterial, hairMaterial);
+
+        // Shrine props around the ring (skipped if the models are not present).
+        PlaceProp("Torii", "Assets/Sumo/Models/Torii.fbx", new Vector3(0f, -0.6f, 9.5f),
+            Quaternion.Euler(0f, 180f, 0f), 6.5f, woodMaterial, "roof", roofMaterial);
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = (i + 0.5f) * Mathf.PI * 0.5f;
+            PlaceProp("Lantern", "Assets/Sumo/Models/Lantern.fbx",
+                new Vector3(Mathf.Cos(angle) * 8.6f, -0.6f, Mathf.Sin(angle) * 8.6f),
+                Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f, 0f), 1.8f, stoneMaterial, "glow", glowMaterial);
+        }
 
         var gameObject = new GameObject("Game");
         var gameNetworkObject = gameObject.AddComponent<NetworkObject>();
@@ -125,6 +144,7 @@ public static class SumoSetup
         managerObject.AddComponent<SumoBootstrap>();
         managerObject.AddComponent<SumoBot>();
         managerObject.AddComponent<SumoHud>();
+        managerObject.AddComponent<SumoMenu>();
         managerObject.AddComponent<SumoSfx>();
 
         MakePostProcessing();
@@ -198,7 +218,8 @@ public static class SumoSetup
         Object.DestroyImmediate(disc.GetComponent<Collider>());
     }
 
-    private static SumoPlayer MakePlayer(string name, int slot, Vector3 spawn, Material trailMaterial)
+    private static SumoPlayer MakePlayer(string name, int slot, Vector3 spawn, Material trailMaterial,
+        Material bodyMaterial, Material beltMaterial, Material hairMaterial)
     {
         var playerObject = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         playerObject.name = name;
@@ -230,7 +251,95 @@ public static class SumoSetup
         player.bodyRenderer = renderer;
         player.networkTransform = networkTransform;
         player.trail = trail;
+
+        List<Renderer> tinted = AttachModel(playerObject, "Assets/Sumo/Models/SumoWrestler.fbx",
+            bodyMaterial, beltMaterial, hairMaterial);
+        if (tinted.Count > 0)
+        {
+            renderer.enabled = false;
+            player.modelRenderers = tinted.ToArray();
+        }
         return player;
+    }
+
+    /// <summary>
+    /// Instantiates a modelled asset as a child, strips its colliders, scales it to a target
+    /// height and drops it onto the parent's feet. Returns the renderers that should be
+    /// tinted with the team colour (an empty list when the model is missing).
+    /// </summary>
+    private static List<Renderer> AttachModel(GameObject parent, string path,
+        Material bodyMaterial, Material beltMaterial, Material hairMaterial)
+    {
+        var tinted = new List<Renderer>();
+        if (!File.Exists(path)) return tinted;
+        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (asset == null) return tinted;
+
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        model.transform.SetParent(parent.transform, false);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        foreach (var collider in model.GetComponentsInChildren<Collider>())
+            Object.DestroyImmediate(collider);
+
+        if (CombinedBounds(model, out Bounds before) && before.size.y > 0.001f)
+        {
+            float targetWorldHeight = 1.75f;
+            float scale = targetWorldHeight / (before.size.y);
+            model.transform.localScale *= scale;
+            if (CombinedBounds(model, out Bounds after))
+            {
+                float desiredFeet = parent.transform.position.y - 0.9f * parent.transform.lossyScale.y;
+                model.transform.position += Vector3.up * (desiredFeet - after.min.y);
+            }
+        }
+
+        foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+        {
+            Material resolved = Resolve(renderer.sharedMaterial, bodyMaterial,
+                ("belt", beltMaterial), ("hair", hairMaterial));
+            renderer.sharedMaterial = resolved;
+            if (resolved == bodyMaterial) tinted.Add(renderer);
+        }
+        return tinted;
+    }
+
+    private static bool CombinedBounds(GameObject root, out Bounds bounds)
+    {
+        bounds = new Bounds();
+        bool first = true;
+        foreach (var renderer in root.GetComponentsInChildren<Renderer>())
+        {
+            if (first) { bounds = renderer.bounds; first = false; }
+            else bounds.Encapsulate(renderer.bounds);
+        }
+        return !first;
+    }
+
+    private static Material Resolve(Material source, Material fallback, params (string keyword, Material material)[] rules)
+    {
+        string name = source != null ? source.name.ToLowerInvariant() : string.Empty;
+        foreach ((string keyword, Material material) in rules)
+            if (name.Contains(keyword)) return material;
+        return fallback;
+    }
+
+    private static void PlaceProp(string name, string path, Vector3 position, Quaternion rotation, float height,
+        Material material, string accentKeyword, Material accentMaterial)
+    {
+        if (!File.Exists(path)) return;
+        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (asset == null) return;
+        var prop = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        prop.name = name;
+        prop.transform.position = position;
+        prop.transform.rotation = rotation;
+        foreach (var collider in prop.GetComponentsInChildren<Collider>())
+            Object.DestroyImmediate(collider);
+        if (CombinedBounds(prop, out Bounds bounds) && bounds.size.y > 0.001f)
+            prop.transform.localScale *= height / bounds.size.y;
+        foreach (var renderer in prop.GetComponentsInChildren<Renderer>())
+            renderer.sharedMaterial = Resolve(renderer.sharedMaterial, material, (accentKeyword, accentMaterial));
     }
 
     private static void SerializeNetworkObject(NetworkObject networkObject, bool sceneObject)
