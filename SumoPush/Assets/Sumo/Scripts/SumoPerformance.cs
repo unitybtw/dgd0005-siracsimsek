@@ -21,13 +21,10 @@ public class SumoPerformance : MonoBehaviour
         }
 
         // A steady 60 fps instead of an uncapped loop that burns a core for nothing.
+        // MSAA, shadows and pixel lights are owned by the URP asset (Assets/Settings),
+        // so QualitySettings values for them would be silently ignored.
         Application.targetFrameRate = 60;
         QualitySettings.vSyncCount = 0;
-        QualitySettings.antiAliasing = 2;
-        QualitySettings.shadowDistance = 28f;
-        QualitySettings.shadowCascades = 1;
-        QualitySettings.pixelLightCount = 4;
-        QualitySettings.softParticles = false;
 
         _perf = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-perf") >= 0;
         _next = Time.unscaledTime + 2f;

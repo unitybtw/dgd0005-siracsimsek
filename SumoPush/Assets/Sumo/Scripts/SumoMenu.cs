@@ -35,17 +35,29 @@ public class SumoMenu : MonoBehaviour
     private bool ServerUp => _manager != null && _manager.IsServerStarted;
     public static bool Paused { get; private set; }
 
+    /// <summary>True while a deliberate Leave is in progress, so it is not reported as a disconnect.</summary>
+    public static bool Leaving { get; private set; }
+
     private void Start()
     {
         _manager = InstanceFinder.NetworkManager;
-        _volume = PlayerPrefs.GetFloat("sumo.volume", 0.8f);
+        _volume = Mathf.Clamp01(PlayerPrefs.GetFloat("sumo.volume", 0.8f));
         _shake = PlayerPrefs.GetInt("sumo.shake", 1) == 1;
         ApplySettings();
     }
 
+    private void OnDisable()
+    {
+        Paused = false;
+    }
+
     private void Update()
     {
-        if (_manager == null) return;
+        if (_manager == null)
+        {
+            Paused = false;
+            return;
+        }
 
         var keyboard = Keyboard.current;
         if (ClientUp && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
@@ -58,6 +70,7 @@ public class SumoMenu : MonoBehaviour
 
         if (_wasClientUp && !ClientUp) _message = "DISCONNECTED";
         _wasClientUp = ClientUp;
+        if (Leaving && !ClientUp) Leaving = false;
 
         if (_joinAt > 0f)
         {
@@ -69,8 +82,8 @@ public class SumoMenu : MonoBehaviour
             }
         }
 
-        // Practice mode: enable the computer once the host server is up.
-        if (_practice && ServerUp && SumoGame.Instance != null)
+        // Practice mode: enable the computer once the host server is up and initialized.
+        if (_practice && ServerUp && SumoGame.Instance != null && SumoGame.Instance.IsServerInitialized)
         {
             SumoGame.Instance.ServerSetAi(true);
             _practice = false;
@@ -82,6 +95,7 @@ public class SumoMenu : MonoBehaviour
         if (_manager == null) return;
         SumoUi.Init();
 
+        Matrix4x4 previousMatrix = GUI.matrix;
         float scale = Mathf.Clamp(Screen.height / 720f, 0.7f, 1.7f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
         float width = Screen.width / scale;
@@ -98,7 +112,11 @@ public class SumoMenu : MonoBehaviour
             DrawPause(width, height);
         }
 
-        SumoHud.EditingAddress = GUI.GetNameOfFocusedControl() == "Address";
+        // Only the Join screen owns the address field; otherwise a stored focus name would
+        // keep disabling player input after leaving that screen.
+        SumoHud.EditingAddress = !ClientUp && _front == Front.Join
+            && GUI.GetNameOfFocusedControl() == "Address";
+        GUI.matrix = previousMatrix;
     }
 
     // ---------------------------------------------------------------- front-end
@@ -145,6 +163,7 @@ public class SumoMenu : MonoBehaviour
         SumoUi.Label($"{SumoMode.Label}   ·   {serverState}", SumoUi.Small, SumoUi.Dim);
 
         GUILayout.EndArea();
+        GUI.color = previous;
     }
 
     private void DrawTitleButtons()
@@ -185,7 +204,11 @@ public class SumoMenu : MonoBehaviour
         _address = GUILayout.TextField(_address, 64, SumoUi.Field, GUILayout.Height(30f));
         GUILayout.Space(8f);
         if (SumoUi.Button("CONNECT", SumoUi.Blue)) { GUI.FocusControl(null); Join(); return; }
-        if (SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) SetFront(Front.Title);
+        if (SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f)))
+        {
+            _joinAt = 0f;
+            SetFront(Front.Title);
+        }
     }
 
     private void DrawSettings(bool showBack)
@@ -195,7 +218,7 @@ public class SumoMenu : MonoBehaviour
         SumoUi.Label($"Master volume  {(int)(_volume * 100)}%", SumoUi.Body, Color.white);
         float volume = GUILayout.HorizontalSlider(_volume, 0f, 1f);
         if (!Mathf.Approximately(volume, _volume)) { _volume = volume; ApplySettings(); }
-        bool shake = GUILayout.Toggle(_shake, " Camera shake", SumoUi.Body);
+        bool shake = GUILayout.Toggle(_shake, " Camera shake", GUI.skin.toggle);
         if (shake != _shake) { _shake = shake; ApplySettings(); }
         GUILayout.Space(8f);
         if (showBack && SumoUi.Button("BACK", new Color(0.3f, 0.42f, 0.6f))) SetFront(Front.Title);
@@ -298,6 +321,9 @@ public class SumoMenu : MonoBehaviour
     private void Leave()
     {
         _paused = false;
+        Leaving = true;
+        _wasClientUp = false;
+        _message = string.Empty;
         _manager.ClientManager.StopConnection();
         if (_manager.IsServerStarted) _manager.ServerManager.StopConnection(true);
         SetFront(Front.Title);
@@ -307,10 +333,12 @@ public class SumoMenu : MonoBehaviour
     {
         _front = front;
         _frontShownAt = Time.unscaledTime;
+        GUI.FocusControl(null);
     }
 
     private void ApplySettings()
     {
+        _volume = Mathf.Clamp01(_volume);
         AudioListener.volume = _volume;
         SumoCamera.ShakeEnabled = _shake;
         PlayerPrefs.SetFloat("sumo.volume", _volume);

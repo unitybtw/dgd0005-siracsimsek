@@ -103,7 +103,7 @@ public class SumoPlayer : NetworkBehaviour
 
         if (!IsOwner || slot >= 2 || SumoBot.Active) return;
         var kb = Keyboard.current;
-        if (kb == null || SumoHud.EditingAddress) return;
+        if (kb == null || SumoHud.EditingAddress || SumoMenu.Paused) return;
         if (kb.spaceKey.wasPressedThisFrame) ServerDash();
         if (kb.digit1Key.wasPressedThisFrame) ServerCheatScore();
         if (kb.digit2Key.wasPressedThisFrame) ServerCheatPush();
@@ -113,13 +113,19 @@ public class SumoPlayer : NetworkBehaviour
     private void OnTick()
     {
         if (!IsOwner || slot >= 2 || SumoBot.Active) return;
-        var kb = Keyboard.current;
-        if (kb == null || SumoHud.EditingAddress) return;
         if (_sentForTick == TimeManager.LocalTick) return;
-        float x = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1f : 0f)
-                - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1f : 0f);
-        float y = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1f : 0f)
-                - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
+        // While paused send a zero axis instead of returning: an early return would leave the
+        // server with the last input and keep accelerating the body behind the menu.
+        float x = 0f;
+        float y = 0f;
+        var kb = Keyboard.current;
+        if (kb != null && !SumoHud.EditingAddress && !SumoMenu.Paused)
+        {
+            x = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1f : 0f)
+              - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1f : 0f);
+            y = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1f : 0f)
+              - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
+        }
         ServerInput(new Vector2(x, y));
         _sentForTick = TimeManager.LocalTick;
     }
@@ -163,7 +169,7 @@ public class SumoPlayer : NetworkBehaviour
         bool inFight = game != null && (SumoGame.RoundPhase)game.Phase.Value == SumoGame.RoundPhase.Fight;
         var keyboard = Keyboard.current;
         if (dt <= 0f || !inFight || keyboard == null || SumoHud.EditingAddress || SumoBot.Active
-            || transform.position.y < SumoArena.SpawnY - 0.4f)
+            || SumoMenu.Paused || transform.position.y < SumoArena.SpawnY - 0.4f)
         {
             StopPredicting();
             return;
