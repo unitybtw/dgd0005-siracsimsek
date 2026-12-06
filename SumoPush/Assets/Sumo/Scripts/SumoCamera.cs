@@ -12,6 +12,7 @@ public class SumoCamera : MonoBehaviour
 
     private Camera _camera;
     private Vector3 _basePosition;
+    private float _baseFov;
     private float _shake;
     private float _punch;
 
@@ -20,6 +21,7 @@ public class SumoCamera : MonoBehaviour
         _instance = this;
         _camera = GetComponent<Camera>();
         _basePosition = transform.position;
+        _baseFov = _camera != null ? _camera.fieldOfView : 55f;
     }
 
     private void OnDestroy()
@@ -48,7 +50,7 @@ public class SumoCamera : MonoBehaviour
             transform.position += Random.insideUnitSphere * (_shake * 0.18f);
 
         _punch = Mathf.MoveTowards(_punch, 0f, Time.deltaTime * 24f);
-        if (_camera != null) _camera.fieldOfView = 55f - _punch * 8f;
+        if (_camera != null) _camera.fieldOfView = _baseFov - _punch * 8f;
     }
 
     public static void Shake(float amount)

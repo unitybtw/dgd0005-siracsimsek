@@ -59,6 +59,7 @@ public static class SumoSetup
         cameraObject.AddComponent<SumoCamera>();
         var cameraData = cameraObject.AddComponent<UniversalAdditionalCameraData>();
         cameraData.renderPostProcessing = true;
+        cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
         var lightObject = new GameObject("Sun");
         var light = lightObject.AddComponent<Light>();
@@ -116,9 +117,29 @@ public static class SumoSetup
             spectator.transform.localScale = new Vector3(0.42f, height, 0.42f);
             spectator.transform.position = new Vector3(Mathf.Cos(angle) * radius, -1.6f + height, Mathf.Sin(angle) * radius);
             spectator.transform.rotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg - 90f, 0f);
-            spectator.GetComponent<Renderer>().sharedMaterial = crowdMaterial;
+            var spectatorRenderer = spectator.GetComponent<Renderer>();
+            spectatorRenderer.sharedMaterial = crowdMaterial;
+            spectatorRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            spectatorRenderer.receiveShadows = false;
+            GameObjectUtility.SetStaticEditorFlags(spectator, StaticEditorFlags.BatchingStatic);
             Object.DestroyImmediate(spectator.GetComponent<Collider>());
         }
+
+        // The courtyard grounds the crowd, the torii and the lanterns instead of leaving them
+        // hovering over the void, and the pedestal lifts the ring like a real dohyo.
+        var courtyard = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        courtyard.name = "Courtyard";
+        courtyard.transform.localScale = new Vector3(26f, 0.1f, 26f);
+        courtyard.transform.position = new Vector3(0f, -1.7f, 0f);
+        courtyard.GetComponent<Renderer>().sharedMaterial = groundMaterial;
+        Object.DestroyImmediate(courtyard.GetComponent<Collider>());
+
+        var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        pedestal.name = "Pedestal";
+        pedestal.transform.localScale = new Vector3(12.6f, 0.8f, 12.6f);
+        pedestal.transform.position = new Vector3(0f, -0.8f, 0f);
+        pedestal.GetComponent<Renderer>().sharedMaterial = platformMaterial;
+        Object.DestroyImmediate(pedestal.GetComponent<Collider>());
 
         // A dark floor far below gives the drop depth.
         var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -132,13 +153,13 @@ public static class SumoSetup
         SumoPlayer orange = MakePlayer("Orange", 1, SumoArena.OrangeSpawn, trailMaterial, bodyMaterial, beltMaterial, hairMaterial);
 
         // Shrine props around the ring (skipped if the models are not present).
-        PlaceProp("Torii", "Assets/Sumo/Models/Torii.fbx", new Vector3(0f, -0.6f, 9.5f),
+        PlaceProp("Torii", "Assets/Sumo/Models/Torii.fbx", new Vector3(0f, -1.6f, 9.5f),
             Quaternion.Euler(0f, 180f, 0f), 6.5f, woodMaterial, "roof", roofMaterial);
         for (int i = 0; i < 8; i++)
         {
             float angle = (i + 0.5f) * Mathf.PI * 0.25f;
             PlaceProp("Lantern", "Assets/Sumo/Models/Lantern.fbx",
-                new Vector3(Mathf.Cos(angle) * 8.6f, -0.6f, Mathf.Sin(angle) * 8.6f),
+                new Vector3(Mathf.Cos(angle) * 8.6f, -1.6f, Mathf.Sin(angle) * 8.6f),
                 Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f, 0f), 1.8f, stoneMaterial, "glow", glowMaterial);
         }
 
@@ -216,35 +237,69 @@ public static class SumoSetup
     {
         const string profilePath = "Assets/Sumo/Materials/SumoPost.asset";
         VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+
+        // A profile created by an older builder can contain null components (they were never
+        // saved as sub-assets) and would throw every frame once assigned. Rebuild it cleanly.
+        if (profile != null)
+        {
+            foreach (VolumeComponent component in profile.components)
+            {
+                if (component == null)
+                {
+                    AssetDatabase.DeleteAsset(profilePath);
+                    profile = null;
+                    break;
+                }
+            }
+        }
         if (profile == null)
         {
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, profilePath);
         }
 
-        if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(true);
+        if (!profile.TryGet(out Bloom bloom))
+        {
+            bloom = profile.Add<Bloom>(true);
+            AssetDatabase.AddObjectToAsset(bloom, profile);
+        }
         bloom.intensity.Override(0.55f);
         bloom.threshold.Override(0.9f);
         bloom.scatter.Override(0.6f);
 
-        if (!profile.TryGet(out Vignette vignette)) vignette = profile.Add<Vignette>(true);
+        if (!profile.TryGet(out Vignette vignette))
+        {
+            vignette = profile.Add<Vignette>(true);
+            AssetDatabase.AddObjectToAsset(vignette, profile);
+        }
         vignette.intensity.Override(0.35f);
         vignette.smoothness.Override(0.4f);
 
-        if (!profile.TryGet(out ColorAdjustments adjustments)) adjustments = profile.Add<ColorAdjustments>(true);
+        if (!profile.TryGet(out ColorAdjustments adjustments))
+        {
+            adjustments = profile.Add<ColorAdjustments>(true);
+            AssetDatabase.AddObjectToAsset(adjustments, profile);
+        }
         adjustments.contrast.Override(12f);
         adjustments.saturation.Override(15f);
 
-        if (!profile.TryGet(out Tonemapping tonemapping)) tonemapping = profile.Add<Tonemapping>(true);
+        if (!profile.TryGet(out Tonemapping tonemapping))
+        {
+            tonemapping = profile.Add<Tonemapping>(true);
+            AssetDatabase.AddObjectToAsset(tonemapping, profile);
+        }
         tonemapping.mode.Override(TonemappingMode.ACES);
 
         EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
 
         var volumeObject = new GameObject("Post Processing");
         var volume = volumeObject.AddComponent<Volume>();
         volume.isGlobal = true;
         volume.priority = 1f;
-        volume.profile = profile;
+        // sharedProfile is the serialized field; the `profile` setter only holds a runtime
+        // copy that is lost on the next domain reload.
+        volume.sharedProfile = profile;
     }
 
     private static void MakeDisc(string name, float radius, float height, float y, Material material)
@@ -270,10 +325,10 @@ public static class SumoSetup
         var networkObject = playerObject.AddComponent<NetworkObject>();
         var networkTransform = playerObject.AddComponent<NetworkTransform>();
         var serialized = new SerializedObject(networkTransform);
-        serialized.FindProperty("_clientAuthoritative").boolValue = false;
-        serialized.FindProperty("_synchronizeRotation").boolValue = false;
-        serialized.FindProperty("_synchronizeScale").boolValue = false;
-        serialized.FindProperty("_interpolation").intValue = 2;
+        SetBool(serialized, "_clientAuthoritative", false);
+        SetBool(serialized, "_synchronizeRotation", false);
+        SetBool(serialized, "_synchronizeScale", false);
+        SetInt(serialized, "_interpolation", 2);
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
         var trail = playerObject.AddComponent<TrailRenderer>();
@@ -339,10 +394,16 @@ public static class SumoSetup
 
         foreach (var renderer in model.GetComponentsInChildren<Renderer>())
         {
-            Material resolved = Resolve(renderer.sharedMaterial, bodyMaterial,
-                ("belt", beltMaterial), ("hair", hairMaterial));
-            renderer.sharedMaterial = resolved;
-            if (resolved == bodyMaterial) tinted.Add(renderer);
+            // Every material slot matters: the wrestler has body, belt and hair materials.
+            Material[] materials = renderer.sharedMaterials;
+            bool isBody = false;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                materials[i] = Resolve(materials[i], bodyMaterial, ("belt", beltMaterial), ("hair", hairMaterial));
+                if (materials[i] == bodyMaterial) isBody = true;
+            }
+            renderer.sharedMaterials = materials;
+            if (isBody) tinted.Add(renderer);
         }
         return model;
     }
@@ -376,13 +437,22 @@ public static class SumoSetup
         var prop = (GameObject)PrefabUtility.InstantiatePrefab(asset);
         prop.name = name;
         prop.transform.position = position;
-        prop.transform.rotation = rotation;
+        // Compose the yaw with the importer's axis conversion instead of replacing it;
+        // overwriting it lays the FBX on its side.
+        prop.transform.rotation = rotation * prop.transform.rotation;
         foreach (var collider in prop.GetComponentsInChildren<Collider>())
             Object.DestroyImmediate(collider);
         if (CombinedBounds(prop, out Bounds bounds) && bounds.size.y > 0.001f)
             prop.transform.localScale *= height / bounds.size.y;
         foreach (var renderer in prop.GetComponentsInChildren<Renderer>())
-            renderer.sharedMaterial = Resolve(renderer.sharedMaterial, material, (accentKeyword, accentMaterial));
+        {
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            Material[] materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+                materials[i] = Resolve(materials[i], material, (accentKeyword, accentMaterial));
+            renderer.sharedMaterials = materials;
+        }
     }
 
     private static void SerializeNetworkObject(NetworkObject networkObject, bool sceneObject)
@@ -390,8 +460,35 @@ public static class SumoSetup
         // Match FishNet's own Reserialize NetworkObjects utility before saving generated assets.
         MethodInfo method = typeof(NetworkObject).GetMethod("ReserializeEditorSetValues",
             BindingFlags.Instance | BindingFlags.NonPublic);
-        method?.Invoke(networkObject, new object[] { true, sceneObject });
+        if (method == null)
+        {
+            Debug.LogError("[Sumo] FishNet changed: NetworkObject.ReserializeEditorSetValues not found.");
+            return;
+        }
+        method.Invoke(networkObject, new object[] { true, sceneObject });
         EditorUtility.SetDirty(networkObject);
+    }
+
+    private static void SetBool(SerializedObject serialized, string property, bool value)
+    {
+        SerializedProperty found = serialized.FindProperty(property);
+        if (found == null)
+        {
+            Debug.LogError($"[Sumo] NetworkTransform has no property '{property}' - FishNet version changed.");
+            return;
+        }
+        found.boolValue = value;
+    }
+
+    private static void SetInt(SerializedObject serialized, string property, int value)
+    {
+        SerializedProperty found = serialized.FindProperty(property);
+        if (found == null)
+        {
+            Debug.LogError($"[Sumo] NetworkTransform has no property '{property}' - FishNet version changed.");
+            return;
+        }
+        found.intValue = value;
     }
 
     /// <summary>
@@ -403,7 +500,12 @@ public static class SumoSetup
         MethodInfo create = typeof(NetworkObject).GetMethod("CreateSceneId",
             BindingFlags.Static | BindingFlags.NonPublic, null,
             new[] { typeof(Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
-        create?.Invoke(null, new object[] { scene, true, 0 });
+        if (create == null)
+        {
+            Debug.LogError("[Sumo] FishNet changed: NetworkObject.CreateSceneId not found; scene ids may stay 0.");
+            return;
+        }
+        create.Invoke(null, new object[] { scene, true, 0 });
     }
 
     private static Material MakeMaterial(string path, Color color, float smoothness, float glow = 0f)
@@ -436,7 +538,8 @@ public static class SumoSetup
     /// <summary>Transparent unlit material for the dash trail.</summary>
     private static Material MakeTrailMaterial(string path)
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        Shader shader = Shader.Find("Sumo/Trail");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Color");
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (material == null)
