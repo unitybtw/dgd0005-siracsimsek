@@ -100,8 +100,8 @@ dash meter. `Esc` opens the menu, which also holds the settings (master volume, 
 and the demo buttons used in the videos (latency, host-only actions, cheat attempts, server
 log).
 
-**Front-end.** The game starts on a title screen: **Play vs Computer**, **Host Match**,
-**Join Match**, **Settings**, **Quit**. *Play vs Computer* starts a listen host and lets the
+**Front-end.** The game starts on a title screen: **Play Offline vs Bot**, **Host Match**,
+**Join Match**, **Settings**, **Quit**. *Play Offline vs Bot* starts a listen host and lets the
 server drive the free body, so one person can play alone. A second human who joins always
 takes the body back from the computer. The dedicated version has **Start Server** and **Join
 Server** instead.
