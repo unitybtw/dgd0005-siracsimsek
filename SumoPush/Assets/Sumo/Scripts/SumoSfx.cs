@@ -1,8 +1,11 @@
+using System.Threading.Tasks;
 using UnityEngine;
 
 /// <summary>
 /// Tiny procedural sound bank. Every clip is generated at runtime, so the project needs no
-/// audio assets. A dedicated server (batch mode) stays silent.
+/// audio assets. A dedicated server (batch mode) stays silent. The 16 second music loop is
+/// synthesized on a worker thread and handed to an AudioClip on the main thread, so scene
+/// load does not stall.
 /// </summary>
 public class SumoSfx : MonoBehaviour
 {
@@ -11,6 +14,7 @@ public class SumoSfx : MonoBehaviour
     private AudioSource _source;
     private AudioSource _musicSource;
     private AudioClip _dash, _hit, _fall, _score, _win, _beep, _go, _music;
+    private Task<float[]> _musicTask;
 
     private void Awake()
     {
@@ -33,19 +37,41 @@ public class SumoSfx : MonoBehaviour
         _beep = Sweep("beep", 0.09f, 660f, 660f, 0.22f);
         _go = Sweep("go", 0.22f, 990f, 990f, 0.28f);
 
-        _music = MakeMusic();
         _musicSource = gameObject.AddComponent<AudioSource>();
-        _musicSource.clip = _music;
         _musicSource.loop = true;
         _musicSource.volume = 0.35f;
         _musicSource.playOnAwake = false;
         _musicSource.spatialBlend = 0f;
+        _musicTask = Task.Run(() => MakeMusicData());
+    }
+
+    private void Update()
+    {
+        if (_musicTask == null || !_musicTask.IsCompleted) return;
+        if (_musicTask.IsFaulted)
+        {
+            Debug.LogError("[Sumo] Music generation failed: " + _musicTask.Exception);
+            _musicTask = null;
+            return;
+        }
+
+        float[] data = _musicTask.Result;
+        _musicTask = null;
+        _music = AudioClip.Create("music", data.Length, 1, 44100, false);
+        _music.SetData(data, 0);
+        _musicSource.clip = _music;
         _musicSource.Play();
     }
 
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        // AudioClip.Create makes native objects; free them with the behaviour.
+        if (Application.isPlaying)
+        {
+            foreach (AudioClip clip in new[] { _dash, _hit, _fall, _score, _win, _beep, _go, _music })
+                if (clip != null) Destroy(clip);
+        }
     }
 
     public static void Dash() { if (Instance != null) Play(Instance._dash, 0.5f); }
@@ -84,8 +110,8 @@ public class SumoSfx : MonoBehaviour
     }
 
     /// <summary>A seamless 16 second ambient taiko loop, generated from drums, bass and a
-    /// pentatonic pluck. No music assets are needed.</summary>
-    private static AudioClip MakeMusic()
+    /// pentatonic pluck. Runs on a worker thread, so it only uses managed math.</summary>
+    private static float[] MakeMusicData()
     {
         const int rate = 44100;
         const float seconds = 16f;
@@ -102,10 +128,10 @@ public class SumoSfx : MonoBehaviour
 
             sample += Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.05f
                       * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * t / 8f));
-            sample += Mathf.Sin(2f * Mathf.PI * 164.81f * t) * 0.025f;
+            sample += Mathf.Sin(2f * Mathf.PI * 165f * t) * 0.025f;
 
             int noteIndex = Mathf.FloorToInt(t / (beat * 3f)) % tune.Length;
-            float noteAge = t - noteIndex * beat * 3f;
+            float noteAge = t % (beat * 3f);
             if (noteAge < 1.2f)
             {
                 int degree = tune[noteIndex];
@@ -118,7 +144,7 @@ public class SumoSfx : MonoBehaviour
             if ((int)(t / beat) % 2 == 0)
             {
                 sample += Mathf.Sin(2f * Mathf.PI * 55f * beatAge) * Mathf.Exp(-beatAge * 8f) * 0.12f;
-                float noise = Mathf.PerlinNoise(i * 0.09f, 0.5f) * 2f - 1f;
+                float noise = Mathf.Repeat(Mathf.Sin(i * 12.9898f) * 43758.5453f, 1f) * 2f - 1f;
                 sample += noise * Mathf.Exp(-beatAge * 18f) * 0.05f;
             }
 
@@ -130,9 +156,7 @@ public class SumoSfx : MonoBehaviour
         if (peak > 0.0001f)
             for (int i = 0; i < count; i++) data[i] = data[i] / peak * 0.8f;
 
-        AudioClip clip = AudioClip.Create("music", count, 1, rate, false);
-        clip.SetData(data, 0);
-        return clip;
+        return data;
     }
 
     private static AudioClip Notes(string name, float[] notes, float noteSeconds, float volume)

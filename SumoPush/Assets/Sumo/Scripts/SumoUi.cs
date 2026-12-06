@@ -67,7 +67,9 @@ public static class SumoUi
     {
         if (Event.current.type != EventType.Repaint) return;
         Matrix4x4 previous = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(rect.center, Quaternion.identity, new Vector3(scale, scale, 1f)) * GUI.matrix;
+        // Post-multiply: the pop scale must apply in the label's own space, after the
+        // HUD's uniform matrix scale, or the centre drifts at high resolutions.
+        GUI.matrix = GUI.matrix * Matrix4x4.TRS(rect.center, Quaternion.identity, new Vector3(scale, scale, 1f));
         Color previousColour = GUI.color;
         GUI.color = colour;
         GUI.Label(rect, text, style);

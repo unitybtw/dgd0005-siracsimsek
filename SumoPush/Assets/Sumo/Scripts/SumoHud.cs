@@ -19,6 +19,7 @@ public class SumoHud : MonoBehaviour
     private int _lastCountdown = -2;
     private int _lastBlue = -1, _lastOrange = -1;
     private string _lastWinner = string.Empty;
+    private bool _winnerInitialized;
     private float _countdownShownAt;
     private float _winnerShownAt;
 
@@ -48,6 +49,7 @@ public class SumoHud : MonoBehaviour
 
     private void Update()
     {
+        if (manager == null) manager = InstanceFinder.NetworkManager;
         if (Time.unscaledTime >= flashUntil) flashes.Clear();
 
         SumoGame game = SumoGame.Instance;
@@ -64,23 +66,35 @@ public class SumoHud : MonoBehaviour
 
         int blue = game.BlueScore.Value;
         int orange = game.OrangeScore.Value;
-        if (_lastBlue >= 0 && (blue != _lastBlue || orange != _lastOrange)) SumoSfx.Score();
+        // Only an increase is a score; a reset to 0 is not.
+        if (_lastBlue >= 0 && (blue > _lastBlue || orange > _lastOrange)) SumoSfx.Score();
         _lastBlue = blue;
         _lastOrange = orange;
 
         string winner = game.Winner.Value;
-        if (!string.IsNullOrEmpty(winner) && string.IsNullOrEmpty(_lastWinner))
+        if (!_winnerInitialized)
+        {
+            // Joining a match that is already over must not play the win jingle.
+            _winnerInitialized = true;
+            _lastWinner = winner;
+        }
+        else if (!string.IsNullOrEmpty(winner) && string.IsNullOrEmpty(_lastWinner))
         {
             SumoSfx.Win();
             _winnerShownAt = Time.unscaledTime;
+            _lastWinner = winner;
         }
-        _lastWinner = winner;
+        else
+        {
+            _lastWinner = winner;
+        }
     }
 
     private void OnClientState(ClientConnectionStateArgs args)
     {
         if (args.ConnectionState == LocalConnectionState.Started) return;
         if (args.ConnectionState != LocalConnectionState.Stopped) return;
+        if (SumoMenu.Leaving) return;
         Flash(SumoMode.Dedicated ? "SERVER CLOSED" : "HOST LEFT");
     }
 
@@ -95,6 +109,7 @@ public class SumoHud : MonoBehaviour
         if (manager == null) return;
         SumoUi.Init();
 
+        Matrix4x4 previousMatrix = GUI.matrix;
         float scale = Mathf.Clamp(Screen.height / 720f, 0.7f, 1.7f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
         float width = Screen.width / scale;
@@ -103,15 +118,21 @@ public class SumoHud : MonoBehaviour
         if (!manager.IsClientStarted)
         {
             DrawFlashes(width, height);
+            GUI.matrix = previousMatrix;
             return;
         }
-        if (SumoMenu.Paused) return;
+        if (SumoMenu.Paused)
+        {
+            GUI.matrix = previousMatrix;
+            return;
+        }
 
         DrawScore(width);
         DrawAnnouncement(width, height);
         DrawStatus(width);
         DrawDash(width, height);
         DrawFlashes(width, height);
+        GUI.matrix = previousMatrix;
     }
 
     private void DrawScore(float width)
