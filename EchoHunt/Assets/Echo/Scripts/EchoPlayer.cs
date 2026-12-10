@@ -291,7 +291,7 @@ public class EchoPlayer : NetworkBehaviour
         }
 
         var kb = Keyboard.current;
-        if (kb == null || EchoHud.EditingInput)
+        if (kb == null || EchoHud.EditingInput || EchoHud.BlocksGameplayInput)
         {
             _localMove = Vector2.zero;
             return;

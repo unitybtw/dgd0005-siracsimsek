@@ -91,6 +91,9 @@ public class EchoProbe : MonoBehaviour
                 case "stopHost":
                     if (_hud != null) _hud.StopAllConnections();
                     break;
+                case "toggleEsc":
+                    if (_hud != null) _hud.TogglePauseMenu();
+                    break;
                 case "capture":
                     if (!string.IsNullOrEmpty(cmd.arg))
                     {

@@ -153,12 +153,35 @@ public class EchoAudio : MonoBehaviour
     public static void PlayRoundWin() => Play(_ => _._roundWin, 0.9f, 1.0f);
     public static void PlayCheatRefused() => Play(_ => _._cheatRefused, 0.65f, 1.0f);
 
+    public static float MasterVolume { get; private set; } = 0.85f;
+    public static bool Muted { get; private set; }
+
+    public static void SetMasterVolume(float vol)
+    {
+        MasterVolume = Mathf.Clamp01(vol);
+        ApplyVolumes();
+    }
+
+    public static void SetMuted(bool muted)
+    {
+        Muted = muted;
+        ApplyVolumes();
+    }
+
+    private static void ApplyVolumes()
+    {
+        if (Instance == null) return;
+        float gain = Muted ? 0f : MasterVolume;
+        if (Instance._sfx != null) Instance._sfx.volume = 0.70f * gain;
+        if (Instance._ambient != null) Instance._ambient.volume = 0.14f * gain;
+    }
+
     private static void Play(System.Func<EchoAudio, AudioClip> getter, float vol, float pitch)
     {
-        if (Instance == null || Instance._sfx == null) return;
+        if (Instance == null || Instance._sfx == null || Muted) return;
         AudioClip clip = getter(Instance);
         if (clip == null) return;
         Instance._sfx.pitch = pitch;
-        Instance._sfx.PlayOneShot(clip, vol);
+        Instance._sfx.PlayOneShot(clip, vol * MasterVolume);
     }
 }

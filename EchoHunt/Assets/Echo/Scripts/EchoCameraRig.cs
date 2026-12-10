@@ -6,8 +6,9 @@ public class EchoCameraRig : MonoBehaviour
 {
     public static EchoCameraRig Instance { get; private set; }
 
-    private static readonly Vector3 BasePosition = new Vector3(-2.85f, 25.2f, -6.2f);
-    private static readonly Vector3 LookTarget = new Vector3(-2.75f, 0.1f, -0.35f);
+    private static readonly Vector3 BasePosition = new Vector3(0f, 22.8f, -5.8f);
+    private static readonly Vector3 LookTarget = new Vector3(0f, 0.1f, -0.35f);
+    private float _menuAmbientPulseTimer = 1.2f;
 
     private float _shake;
     private float _chromaSpike;
@@ -107,8 +108,26 @@ public class EchoCameraRig : MonoBehaviour
             );
         }
 
-        transform.position = BasePosition + offset;
-        transform.LookAt(LookTarget + offset * 0.35f);
+        Vector3 camPos = BasePosition + offset;
+        Vector3 lookAt = LookTarget + offset * 0.35f;
+
+        // Subtle cinematic drift & ambient sonar pulses while on the Main Menu
+        if (EchoHud.IsOnMainMenu)
+        {
+            float t = Time.unscaledTime * 0.35f;
+            camPos += new Vector3(Mathf.Sin(t) * 1.4f, Mathf.Cos(t * 0.7f) * 0.55f, Mathf.Cos(t * 0.6f) * 0.8f);
+            _menuAmbientPulseTimer -= Time.unscaledDeltaTime;
+            if (_menuAmbientPulseTimer <= 0f)
+            {
+                _menuAmbientPulseTimer = 3.2f;
+                bool cyan = Mathf.Sin(Time.unscaledTime) >= 0f;
+                Vector3 origin = cyan ? new Vector3(-5.2f, 0.2f, 0.8f) : new Vector3(5.2f, 0.2f, -0.8f);
+                EchoSonarRing.Spawn(origin, EchoMode.ColorForSide(cyan ? 0 : 1), 0.4f, 11.5f, 1.35f, true);
+            }
+        }
+
+        transform.position = camPos;
+        transform.LookAt(lookAt);
 
         if (_chroma != null)
             _chroma.intensity.Override(0.05f + _chromaSpike);

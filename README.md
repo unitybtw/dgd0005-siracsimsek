@@ -95,6 +95,7 @@ On the `listen` branch (`EchoMode.DedicatedOnly = false`), there is **no separat
 | **`Mouse`** | Aim directional pulse emitter |
 | **`Space`** | **Sonar Pulse** — expanding wave lights up pillars and reveals opponents within `12.5 u` for `2.4 s` (2.0 s server cooldown; briefly exposes sender for `1.1 s`) |
 | **`Left Click` or `F`** | **Pulse Shot** — server-simulated energy bolt (0.6 s server cooldown; hit = `+1` score & victim respawn; first to `3` wins round) |
+| **`ESC` (or `[ESC] MENU`)** | Opens the **Tactical Pause Menu** (Relay code copy, 150 ms simulator, Mitigation toggle, master audio volume/mute, 1-click cheat triggers, disconnect/quit) |
 | **`C` (Cheat Demo)** | **Fire & Sonar Spam Cheat** — sends 12 fire RPCs + sonar in one frame → Server rejects excess (`FIRE RATE REFUSED`) |
 | **`X` (Cheat Demo)** | **50× Speed Hack** — sends illegal velocity `(50, 0)` → Server clamps to `1.0` (`SPEED HACK CLAMPED`) |
 | **`T` (Cheat Demo)** | **Teleport Cheat** — directly sets local `transform.position = (0, 0.5, 0)`:<br>• **Dedicated / Listen Guest:** Server snaps position back & logs refusal.<br>• **Listen Host:** Succeeds on **both** screens (proves Host = Server authority risk!). |
@@ -118,12 +119,18 @@ The standalone macOS build was verified locally across multi-process automated r
 | **Part B — Listen Server Host vs Guest** | Guest `G` cheat refused (`Score = 0`); Host `T` & `G` cheats succeeded (`Host` teleported to `(0, 0)` and `Score = 9 : 0` replicated to Guest). |
 | **Part B — 150 ms Asymmetric Latency** | Enabling `150ms Sim` on Listen Host kept Host at `0 ms (Host)` while Guest RTT rose to **`140–167 ms`**. |
 | **Part B — Host Closes Match** | Stopping Host immediately disconnected Guest (`Players = 0`) and displayed the red **`HOST LEFT — CONNECTION LOST`** banner. |
-| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`D9QBPK`** (also verified `KNTKC9`); second instance joined via Relay join code (`Players = 2`). |
+| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`GQJH9R`** (also verified `D9QBPK` & `KNTKC9`); second instance joined via Relay join code (`Players = 2`). |
 
-### Captured Gameplay Screenshots (Standalone Build)
+### Captured Gameplay & UI Screenshots (Standalone Build)
+
+![Cinematic Main Menu](EchoHunt/Captures/ui_main_menu.png)
+*Main Menu floating over the live drifting 3D sonar arena with Direct LAN/IP, Unity Relay (+5 Bonus), and How to Play mission briefing.*
+
+![Tactical ESC Pause Menu](EchoHunt/Captures/ui_esc_pause_menu.png)
+*In-game ESC Tactical Pause Menu featuring Relay join-code copy, 150 ms latency lab controls, audio volume mixer, and 1-click authority cheat triggers.*
 
 ![Dedicated Sonar Pulse Reveal](EchoHunt/Captures/partA_dedicated_sonar.png)
-*Sonar wave illuminating nearby cover pillars and revealing the hidden Amber hunter.*
+*Part A (`dedicated`): Full-screen centered 3D arena with HDR Bloom sonar wave lighting up cover pillars and locking onto the hidden Amber hunter.*
 
 ![Dedicated Anti-Cheat Refusal](EchoHunt/Captures/partA_dedicated_cheat_refused.png)
 *Dedicated Server refusing client `C / X / T / G` cheats while maintaining live score (`1 : 0`) and 3rd late-joining spectator.*
@@ -138,7 +145,7 @@ The standalone macOS build was verified locally across multi-process automated r
 *Listen Server weak point: closing the Host immediately drops the Guest with `HOST LEFT — CONNECTION LOST`.*
 
 ![Unity Relay Bonus Connection](EchoHunt/Captures/partB_relay_connected.png)
-*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `D9QBPK`.*
+*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `GQJH9R`.*
 
 ---
 

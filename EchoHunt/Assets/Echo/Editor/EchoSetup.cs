@@ -167,8 +167,8 @@ public static class EchoSetup
         cam.allowHDR = true;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.014f, 0.020f, 0.038f);
-        cam.transform.position = new Vector3(-2.85f, 25.2f, -6.2f);
-        cam.transform.LookAt(new Vector3(-2.75f, 0.1f, -0.35f));
+        cam.transform.position = new Vector3(0f, 22.8f, -5.8f);
+        cam.transform.LookAt(new Vector3(0f, 0.1f, -0.35f));
         camGo.AddComponent<AudioListener>();
         camGo.AddComponent<EchoCameraRig>();
 
