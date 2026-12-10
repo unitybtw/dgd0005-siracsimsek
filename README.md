@@ -119,7 +119,7 @@ The standalone macOS build was verified locally across multi-process automated r
 | **Part B — Listen Server Host vs Guest** | Guest `G` cheat refused (`Score = 0`); Host `T` & `G` cheats succeeded (`Host` teleported to `(0, 0)` and `Score = 9 : 0` replicated to Guest). |
 | **Part B — 150 ms Asymmetric Latency** | Enabling `150ms Sim` on Listen Host kept Host at `0 ms (Host)` while Guest RTT rose to **`140–167 ms`**. |
 | **Part B — Host Closes Match** | Stopping Host immediately disconnected Guest (`Players = 0`) and displayed the red **`HOST LEFT — CONNECTION LOST`** banner. |
-| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`GQJH9R`** (also verified `D9QBPK` & `KNTKC9`); second instance joined via Relay join code (`Players = 2`). |
+| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`JRKW6R`** (also verified `6JDMPM` & `GQJH9R`); second instance joined via Relay join code (`Players = 2`). |
 
 ### Captured Gameplay & UI Screenshots (Standalone Build)
 
@@ -145,7 +145,7 @@ The standalone macOS build was verified locally across multi-process automated r
 *Listen Server weak point: closing the Host immediately drops the Guest with `HOST LEFT — CONNECTION LOST`.*
 
 ![Unity Relay Bonus Connection](EchoHunt/Captures/partB_relay_connected.png)
-*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `GQJH9R`.*
+*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `JRKW6R`.*
 
 ---
 
