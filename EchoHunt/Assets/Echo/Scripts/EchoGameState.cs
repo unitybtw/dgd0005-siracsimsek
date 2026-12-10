@@ -58,13 +58,13 @@ public class EchoGameState : NetworkBehaviour
             WinnerSide.Value = shooterSide;
             string winMsg = $"{EchoMode.SideName(shooterSide)} WINS ROUND {RoundNumber.Value}!";
             Announce(winMsg);
-            RpcMatchBanner(winMsg, hitPos, shooterSide);
+            RpcMatchBanner(winMsg, hitPos, shooterSide, true);
             if (_resetRoutine != null) StopCoroutine(_resetRoutine);
             _resetRoutine = StartCoroutine(ResetAfterDelay());
         }
         else
         {
-            RpcMatchBanner(hitMsg, hitPos, shooterSide);
+            RpcMatchBanner(hitMsg, hitPos, shooterSide, false);
         }
     }
 
@@ -82,15 +82,22 @@ public class EchoGameState : NetworkBehaviour
                 p.ServerRespawn();
         }
         Announce($"Round {RoundNumber.Value} started!");
-        RpcMatchBanner($"ROUND {RoundNumber.Value} — HUNT!", Vector3.zero, -1);
+        RpcMatchBanner($"ROUND {RoundNumber.Value} — HUNT!", Vector3.zero, -1, false);
     }
 
     [ObserversRpc]
-    private void RpcMatchBanner(string message, Vector3 hitPos, int shooterSide)
+    private void RpcMatchBanner(string message, Vector3 hitPos, int shooterSide, bool isRoundWin)
     {
         EchoHud.Flash(message);
         if (shooterSide >= 0)
-            EchoSonarRing.Spawn(hitPos, EchoMode.ColorForSide(shooterSide), 0.3f, 4.2f, 0.55f, false);
+        {
+            Color c = EchoMode.ColorForSide(shooterSide);
+            EchoSonarRing.Spawn(hitPos, c, 0.35f, isRoundWin ? 8.5f : 5.2f, isRoundWin ? 0.9f : 0.6f, true);
+            EchoVfx.SpawnSparkBurst(hitPos, c, isRoundWin ? 42 : 28, isRoundWin ? 11.5f : 9.2f, 0.16f);
+            EchoCameraRig.Kick(isRoundWin ? 0.65f : 0.45f, isRoundWin ? 0.52f : 0.36f);
+            if (isRoundWin) EchoAudio.PlayRoundWin();
+            else EchoAudio.PlayHunterTagged();
+        }
     }
 
     public static void Announce(string line)
@@ -106,13 +113,7 @@ public class EchoGameState : NetworkBehaviour
         var obj = GetComponent<NetworkObject>();
         if (!obj.IsClientInitialized && !obj.IsServerInitialized) return "Connect to play Echo (Sonar Hunt).";
         var sb = new StringBuilder();
-        sb.AppendLine($"ROUND {RoundNumber.Value}   (First to {EchoMode.HitsToWin})");
-        sb.AppendLine($"CYAN  {Score0.Value}  :  {Score1.Value}  AMBER");
-        if (WinnerSide.Value >= 0)
-            sb.AppendLine($"WINNER: {EchoMode.SideName(WinnerSide.Value)} (resetting...)");
-        sb.AppendLine();
-        sb.AppendLine("RECENT EVENTS");
-        foreach (string entry in Feed) sb.AppendLine(entry);
+        foreach (string entry in Feed) sb.AppendLine("• " + entry);
         return sb.ToString();
     }
 }

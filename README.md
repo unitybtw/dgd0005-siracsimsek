@@ -1,6 +1,6 @@
 # Echo (Sonar Hunt) — DGD0005 Multiplayer Programming Final Project
 
-**Echo (Sonar Hunt)** is an original top-down dark-arena stealth duel built in **Unity 6000.3.2f1** with **FishNet 4.7.3R** (`UnityTransport` + Unity Relay).
+**Echo (Sonar Hunt)** is an original top-down 3D dark-arena stealth duel built in **Unity 6000.3.2f1** with **FishNet 4.7.3R** (`UnityTransport` + Unity Relay), featuring **URP HDR Bloom, ACES Filmic Tonemapping, 4× MSAA, dynamic real-time neon point lighting, multi-part 3D stealth hunter drones, holographic target-lock beacons, procedural sci-fi audio synthesis, and an esports broadcast HUD**.
 
 Two hunters stalk each other in pitch darkness around six cover pillars. You can always see yourself, while your opponent stays invisible until revealed by a **Sonar Pulse (`Space`)** or their own gunfire. Emit sonar to light up nearby cover and expose your rival for 2.4 seconds—knowing the wave also reveals your own position for 1.1 seconds—then fire a server-simulated **Pulse Shot (`Left Click` or `F`)**. **First hunter to 3 hits wins the round** (auto-resets after 3 seconds).
 
@@ -114,11 +114,11 @@ The standalone macOS build was verified locally across multi-process automated r
 | **Sonar Stealth & Pulse Shot Replication** | Cyan sonar exposed hidden Amber (`revealed = true`); Pulse Shot hit incremented synchronized score to `1 : 0` on both screens and respawned Amber. |
 | **Late Joiner State Sync** | 3rd client joining after `1 : 0` immediately received `Score = 1 : 0`, `Round = 1`, `Players = 3`, and Spectator view. |
 | **Part A — Anti-Cheat (`C / X / T / G`)** | All 4 cheats refused by dedicated server (`14` rejections counted), score remained `1 : 0`, teleport snapped back to `(-3.0, 0.0)`. |
-| **Part A — 150 ms Latency Test** | `150ms Sim: ON` raised displayed RTT to **`167 ms`**; toggling `Mitigation` showed smoothed (`3`-tick interpolation) vs raw (`0`-tick) movement. |
+| **Part A — 150 ms Latency Test** | `150ms Sim: ON` raised displayed RTT to **`140–173 ms`**; toggling `Mitigation` showed smoothed (`3`-tick interpolation) vs raw (`0`-tick) movement. |
 | **Part B — Listen Server Host vs Guest** | Guest `G` cheat refused (`Score = 0`); Host `T` & `G` cheats succeeded (`Host` teleported to `(0, 0)` and `Score = 9 : 0` replicated to Guest). |
-| **Part B — 150 ms Asymmetric Latency** | Enabling `150ms Sim` on Listen Host kept Host at `0 ms (Host)` while Guest RTT rose to **`167 ms`**. |
+| **Part B — 150 ms Asymmetric Latency** | Enabling `150ms Sim` on Listen Host kept Host at `0 ms (Host)` while Guest RTT rose to **`140–167 ms`**. |
 | **Part B — Host Closes Match** | Stopping Host immediately disconnected Guest (`Players = 0`) and displayed the red **`HOST LEFT — CONNECTION LOST`** banner. |
-| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`KNTKC9`**; second instance joined via Relay join code (`Players = 2`). |
+| **Part B Bonus (+5) — Live Unity Relay** | Live Unity Relay allocation generated code **`D9QBPK`** (also verified `KNTKC9`); second instance joined via Relay join code (`Players = 2`). |
 
 ### Captured Gameplay Screenshots (Standalone Build)
 
@@ -138,7 +138,7 @@ The standalone macOS build was verified locally across multi-process automated r
 *Listen Server weak point: closing the Host immediately drops the Guest with `HOST LEFT — CONNECTION LOST`.*
 
 ![Unity Relay Bonus Connection](EchoHunt/Captures/partB_relay_connected.png)
-*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `KNTKC9`.*
+*Bonus (+5): Listen Host and Guest connected live through Unity Relay using join code `D9QBPK`.*
 
 ---
 

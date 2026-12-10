@@ -27,7 +27,16 @@ public class EchoPlayer : NetworkBehaviour
 
     private NetworkTransform _nt;
     private Renderer[] _renderers;
-    private Transform _aimPivot;
+    private Light _hunterLight;
+    private Transform _visualRoot;
+    private Transform _ringSpinner;
+    private GameObject _chassisGo;
+    private GameObject _coreGo;
+    private GameObject _aimNoseGo;
+    private GameObject _finLeftGo;
+    private GameObject _finRightGo;
+    private GameObject _ringGo;
+
     private Vector2 _localMove;
     private Vector2 _localAim = Vector2.right;
     private Vector2 _serverMove;
@@ -43,6 +52,8 @@ public class EchoPlayer : NetworkBehaviour
     private float _lastFireClientTime = -10f;
     private float _lastCheatLogTime = -10f;
     private float _revealedUntil = 0f;
+    private float _recoil = 0f;
+    private Vector3 _lastFramePos;
 
     public float SonarCooldownRemaining => Mathf.Max(0f, SonarCooldown - (Time.unscaledTime - _lastSonarClientTime));
     public float FireCooldownRemaining => Mathf.Max(0f, FireCooldown - (Time.unscaledTime - _lastFireClientTime));
@@ -52,7 +63,18 @@ public class EchoPlayer : NetworkBehaviour
     {
         _nt = GetComponent<NetworkTransform>();
         _renderers = GetComponentsInChildren<Renderer>(true);
-        _aimPivot = transform.Find("AimNose");
+        _hunterLight = GetComponentInChildren<Light>(true);
+        _visualRoot = transform.Find("VisualRoot");
+        if (_visualRoot != null)
+        {
+            _chassisGo = _visualRoot.Find("Chassis")?.gameObject;
+            _coreGo = _visualRoot.Find("CoreOrb")?.gameObject;
+            _aimNoseGo = _visualRoot.Find("AimNose")?.gameObject;
+            _finLeftGo = _visualRoot.Find("FinLeft")?.gameObject;
+            _finRightGo = _visualRoot.Find("FinRight")?.gameObject;
+            _ringSpinner = _visualRoot.Find("RingSpinner");
+            _ringGo = _ringSpinner != null ? _ringSpinner.gameObject : null;
+        }
         Side.OnChange += OnSideChanged;
     }
 
@@ -83,9 +105,9 @@ public class EchoPlayer : NetworkBehaviour
         if (!All.Contains(this)) All.Add(this);
         if (IsOwner) Local = this;
 
+        _lastFramePos = transform.position;
         ApplyInterpolationSetting();
-        ApplySideVisual(Side.Value);
-        // Brief initial reveal so newly joined players confirm spawn sync before slipping into darkness.
+        ApplySideVisual(Side.Value, false);
         _revealedUntil = Time.time + 1.8f;
 
         if (IsOwner && TimeManager != null) TimeManager.OnTick += OnClientTick;
@@ -119,7 +141,7 @@ public class EchoPlayer : NetworkBehaviour
         }
         if (!side0Taken) return 0;
         if (!side1Taken) return 1;
-        return 2; // Spectator
+        return 2;
     }
 
     public void ServerRespawn(bool forceSend = true, bool sendRevealRpc = true)
@@ -128,23 +150,41 @@ public class EchoPlayer : NetworkBehaviour
         _serverMove = Vector2.zero;
         _serverAim = Side.Value == 0 ? Vector2.right : Vector2.left;
         transform.position = EchoMode.SpawnForSide(Side.Value);
-        UpdateAimVisual(_serverAim);
+        UpdateVisualOrientation(_serverAim, true);
         if (forceSend && _nt != null && _nt.IsServerInitialized) _nt.ForceSend();
         if (sendRevealRpc && Side.Value < 2)
-            RpcRevealEcho(1.6f, transform.position, Side.Value);
+            RpcRevealEcho(1.6f, transform.position, Side.Value, false);
     }
 
     private void OnSideChanged(int prev, int next, bool asServer)
     {
-        ApplySideVisual(next);
+        ApplySideVisual(next, false);
     }
 
-    private void ApplySideVisual(int side)
+    private void ApplySideVisual(int side, bool pingedBoost)
     {
-        Color baseColor = EchoMode.ColorForSide(side);
-        EchoArena.Paint(gameObject, baseColor);
-        if (_aimPivot != null)
-            EchoArena.Paint(_aimPivot.gameObject, Color.Lerp(baseColor, Color.white, 0.5f));
+        Color c = EchoMode.ColorForSide(side);
+        float pulse = pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.1f;
+
+        if (_chassisGo != null)
+            EchoArena.PaintLit(_chassisGo, new Color(0.08f, 0.11f, 0.16f), 0.72f, 0.78f);
+        if (_finLeftGo != null)
+            EchoArena.PaintLit(_finLeftGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
+        if (_finRightGo != null)
+            EchoArena.PaintLit(_finRightGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
+        if (_coreGo != null)
+            EchoArena.PaintHdr(_coreGo, Color.Lerp(c, Color.white, pingedBoost ? 0.45f : 0.22f), pulse);
+        if (_aimNoseGo != null)
+            EchoArena.PaintHdr(_aimNoseGo, Color.Lerp(c, Color.white, 0.4f), pulse * 1.15f);
+        if (_ringGo != null)
+            EchoArena.PaintHdr(_ringGo, c, pingedBoost ? 3.2f : 1.75f);
+
+        if (_hunterLight != null)
+        {
+            _hunterLight.color = c;
+            _hunterLight.range = pingedBoost ? 6.5f : 4.8f;
+            _hunterLight.intensity = pingedBoost ? 3.8f : 2.2f;
+        }
     }
 
     public static void SetMitigationAll(bool enabled)
@@ -169,17 +209,17 @@ public class EchoPlayer : NetworkBehaviour
 
     private void Update()
     {
-        UpdateStealthVisibility();
+        UpdateStealthAndAnimation();
 
         if (!IsOwner || !IsClientInitialized) return;
         if (Side.Value >= 2) return;
 
         ReadLocalInput();
         if (MitigationEnabled)
-            UpdateAimVisual(_localAim);
+            UpdateVisualOrientation(_localAim, false);
     }
 
-    private void UpdateStealthVisibility()
+    private void UpdateStealthAndAnimation()
     {
         if (_renderers == null || _renderers.Length == 0) return;
 
@@ -205,26 +245,41 @@ public class EchoPlayer : NetworkBehaviour
                 _renderers[i].enabled = visible;
         }
 
+        if (_hunterLight != null)
+            _hunterLight.enabled = visible;
+
         if (visible && Side.Value >= 0 && Side.Value < 2)
         {
-            Color c = EchoMode.ColorForSide(Side.Value);
-            if (Time.time < _revealedUntil)
+            ApplySideVisual(Side.Value, Time.time < _revealedUntil);
+            if (_visualRoot != null)
             {
-                float pulse = 0.25f + 0.35f * Mathf.Abs(Mathf.Sin(Time.time * 12f));
-                EchoArena.Paint(gameObject, Color.Lerp(c, Color.white, pulse));
+                _recoil = Mathf.MoveTowards(_recoil, 0f, Time.deltaTime * 2.2f);
+                float bob = Mathf.Sin(Time.time * 4.2f + Side.Value * 1.7f) * 0.06f;
+                Vector3 back = -_visualRoot.forward * _recoil;
+                _visualRoot.localPosition = new Vector3(back.x, bob, back.z);
             }
-            else
+            if (_ringSpinner != null)
+                _ringSpinner.Rotate(0f, 130f * Time.deltaTime, 0f, Space.Self);
+
+            // For non-owner moving drones, orient smoothly along velocity delta
+            if (!IsOwner)
             {
-                EchoArena.Paint(gameObject, c);
+                Vector3 delta = transform.position - _lastFramePos;
+                if (delta.sqrMagnitude > 0.0001f)
+                    UpdateVisualOrientation(new Vector2(delta.x, delta.z).normalized, false);
             }
         }
+        _lastFramePos = transform.position;
     }
 
-    private void UpdateAimVisual(Vector2 aim)
+    private void UpdateVisualOrientation(Vector2 aim, bool instant)
     {
-        if (_aimPivot == null || aim.sqrMagnitude < 0.001f) return;
-        Vector2 n = aim.normalized;
-        _aimPivot.localPosition = new Vector3(n.x * 0.52f, 0.05f, n.y * 0.52f);
+        if (_visualRoot == null || aim.sqrMagnitude < 0.001f) return;
+        Vector3 dir = new Vector3(aim.x, 0f, aim.y).normalized;
+        Quaternion targetRot = Quaternion.LookRotation(dir, Vector3.up);
+        _visualRoot.localRotation = instant
+            ? targetRot
+            : Quaternion.Slerp(_visualRoot.localRotation, targetRot, Mathf.Clamp01(Time.deltaTime * 18f));
     }
 
     private void ReadLocalInput()
@@ -249,7 +304,6 @@ public class EchoPlayer : NetworkBehaviour
         if (kb.wKey.isPressed || kb.upArrowKey.isPressed) y += 1f;
         _localMove = Vector2.ClampMagnitude(new Vector2(x, y), 1f);
 
-        // Aim toward mouse on XZ plane (or fallback to movement direction).
         var mouse = Mouse.current;
         Camera cam = Camera.main;
         if (mouse != null && cam != null)
@@ -272,7 +326,6 @@ public class EchoPlayer : NetworkBehaviour
         if (kb.fKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame && !EchoHud.PointerOverUi))
             TriggerAction("Fire");
 
-        // Cheat demo hotkeys for rubric verification:
         if (kb.cKey.wasPressedThisFrame) TriggerAction("C");
         if (kb.xKey.wasPressedThisFrame) TriggerAction("X");
         if (kb.tKey.wasPressedThisFrame) TriggerAction("T");
@@ -300,28 +353,30 @@ public class EchoPlayer : NetworkBehaviour
 
             case "Fire":
             case "F":
+                _recoil = 0.22f;
                 _lastFireClientTime = Time.unscaledTime;
                 ServerRequestFire(_localAim);
                 break;
 
-            case "C": // Rapid-fire & sonar spam cheat
+            case "C":
                 for (int i = 0; i < 12; i++) ServerRequestFire(_localAim);
                 ServerRequestSonar();
                 EchoHud.Flash("CHEAT [C]: 12x FIRE SPAM SENT");
                 break;
 
-            case "X": // Illegal speed multiplier cheat
+            case "X":
                 ServerSetInput(new Vector2(50f, 0f), _localAim);
                 EchoHud.Flash("CHEAT [X]: 50x SPEED INPUT SENT");
                 break;
 
-            case "T": // Client-side teleport tamper
+            case "T":
                 transform.position = new Vector3(0f, EchoMode.PlayerY, 0f);
                 if (IsServerInitialized)
                 {
-                    if (_nt != null) _nt.ForceSend();
+                    if (_nt != null && _nt.IsServerInitialized) _nt.ForceSend();
                     EchoGameState.Announce($"HOST CHEAT [T]: {EchoMode.SideName(Side.Value)} teleported to center!");
                     EchoHud.Flash("HOST TELEPORT SUCCEEDED (HOST = SERVER!)");
+                    EchoCameraRig.Kick(0.25f, 0.22f);
                 }
                 else
                 {
@@ -330,7 +385,7 @@ public class EchoPlayer : NetworkBehaviour
                 }
                 break;
 
-            case "G": // Direct SyncVar score tamper
+            case "G":
                 if (EchoGameState.Instance != null)
                 {
                     if (IsServerInitialized)
@@ -338,6 +393,7 @@ public class EchoPlayer : NetworkBehaviour
                         EchoGameState.Instance.Score0.Value = 9;
                         EchoGameState.Announce("HOST CHEAT [G]: Host rewrote Score0 = 9 directly!");
                         EchoHud.Flash("HOST SCORE HACK SUCCEEDED (9 : 0)!");
+                        EchoCameraRig.Kick(0.25f, 0.25f);
                     }
                     else
                     {
@@ -369,8 +425,8 @@ public class EchoPlayer : NetworkBehaviour
             next.y = EchoMode.PlayerY;
             transform.position = next;
         }
-        UpdateAimVisual(_serverAim);
-        if (_nt != null) _nt.ForceSend();
+        UpdateVisualOrientation(_serverAim, false);
+        if (_nt != null && _nt.IsServerInitialized) _nt.ForceSend();
     }
 
     [ServerRpc]
@@ -401,6 +457,7 @@ public class EchoPlayer : NetworkBehaviour
             RejectCheat("INPUT RATE LIMIT EXCEEDED");
             return;
         }
+
         _serverMove = Vector2.ClampMagnitude(move, 1f);
         if (aim.sqrMagnitude > 0.001f) _serverAim = aim.normalized;
     }
@@ -432,7 +489,7 @@ public class EchoPlayer : NetworkBehaviour
             if (dist <= SonarRange)
             {
                 detected++;
-                other.RpcRevealEcho(RevealDuration, other.transform.position, Side.Value);
+                other.RpcRevealEcho(RevealDuration, other.transform.position, Side.Value, true);
             }
         }
         EchoGameState.Announce($"{EchoMode.SideName(Side.Value)} sonar pinged ({detected} target{(detected == 1 ? "" : "s")} revealed)");
@@ -472,14 +529,14 @@ public class EchoPlayer : NetworkBehaviour
         var bolt = nob.GetComponent<EchoBolt>();
         if (bolt != null) bolt.ServerInit(Side.Value, OwnerId, dir);
 
-        RpcRevealEcho(SelfRevealFire, transform.position, Side.Value);
+        RpcRevealEcho(SelfRevealFire, transform.position, Side.Value, false);
     }
 
     [ServerRpc]
     private void ServerReportTamper(string kind)
     {
         RejectCheat($"{kind} REFUSED BY SERVER");
-        if (_nt != null) _nt.ForceSend();
+        if (_nt != null && _nt.IsServerInitialized) _nt.ForceSend();
     }
 
     private void RejectCheat(string reason)
@@ -497,19 +554,29 @@ public class EchoPlayer : NetworkBehaviour
     private void TargetRefused(NetworkConnection conn, string reason)
     {
         EchoHud.Flash($"REFUSED: {reason}");
+        EchoAudio.PlayCheatRefused();
+        EchoCameraRig.Kick(0.14f, 0.18f);
     }
 
     [ObserversRpc]
     private void RpcSonarPulse(Vector3 origin, int senderSide)
     {
         _revealedUntil = Mathf.Max(_revealedUntil, Time.time + SelfRevealSonar);
-        EchoSonarRing.Spawn(origin, EchoMode.ColorForSide(senderSide), 0.35f, SonarRange, 0.75f, true);
+        EchoSonarRing.Spawn(origin, EchoMode.ColorForSide(senderSide), 0.35f, SonarRange, 0.85f, true);
+        EchoAudio.PlaySonarPing();
+        EchoCameraRig.Kick(0.18f, 0.12f);
     }
 
     [ObserversRpc]
-    private void RpcRevealEcho(float duration, Vector3 pos, int bySide)
+    private void RpcRevealEcho(float duration, Vector3 pos, int bySide, bool spawnBeacon)
     {
         _revealedUntil = Mathf.Max(_revealedUntil, Time.time + duration);
-        EchoSonarRing.Spawn(pos, EchoMode.ColorForSide(Side.Value), 0.2f, 1.8f, 0.45f, false);
+        Color targetCol = EchoMode.ColorForSide(Side.Value);
+        EchoSonarRing.Spawn(pos, targetCol, 0.25f, 2.0f, 0.5f, false);
+        if (spawnBeacon)
+        {
+            EchoVfx.SpawnEchoLockBeacon(pos, targetCol, Mathf.Min(1.7f, duration));
+            if (!IsOwner) EchoAudio.PlayEchoLock();
+        }
     }
 }

@@ -10,12 +10,17 @@ public class EchoBolt : NetworkBehaviour
     private int _shooterOwnerId = -1;
     private float _life = 1.6f;
     private const float Speed = 20f;
+
     private TrailRenderer _trail;
+    private Light _boltLight;
+    private Transform _core;
 
     private void Awake()
     {
         ShooterSide.OnChange += OnShooterSideChanged;
         _trail = GetComponent<TrailRenderer>();
+        _boltLight = GetComponentInChildren<Light>(true);
+        _core = transform.Find("BoltCore");
     }
 
     private void OnDestroy()
@@ -38,6 +43,8 @@ public class EchoBolt : NetworkBehaviour
     {
         base.OnStartClient();
         ApplyVisual(ShooterSide.Value);
+        EchoAudio.PlayPulseFire();
+        EchoCameraRig.Kick(0.14f, 0.08f);
     }
 
     private void OnShooterSideChanged(int prev, int next, bool asServer)
@@ -48,11 +55,21 @@ public class EchoBolt : NetworkBehaviour
     private void ApplyVisual(int side)
     {
         Color c = EchoMode.ColorForSide(side);
-        Color bright = Color.Lerp(c, Color.white, 0.35f);
-        EchoArena.Paint(gameObject, bright);
+        EchoArena.PaintHdr(gameObject, c, 2.8f);
+        if (_core != null)
+            EchoArena.PaintHdr(_core.gameObject, Color.white, 3.8f);
+
+        if (_boltLight != null)
+        {
+            _boltLight.color = c;
+            _boltLight.intensity = 4.2f;
+            _boltLight.range = 5.0f;
+        }
+
         if (_trail != null)
         {
-            _trail.sharedMaterial = EchoArena.SharedUnlitMaterial();
+            _trail.sharedMaterial = EchoArena.SharedParticleMaterial();
+            Color bright = new Color(c.r * 2.8f, c.g * 2.8f, c.b * 2.8f, 1f);
             _trail.startColor = bright;
             _trail.endColor = new Color(c.r, c.g, c.b, 0f);
         }
@@ -110,6 +127,10 @@ public class EchoBolt : NetworkBehaviour
     [ObserversRpc]
     private void RpcImpact(Vector3 pos, int side)
     {
-        EchoSonarRing.Spawn(pos, EchoMode.ColorForSide(side), 0.12f, 1.3f, 0.25f, false);
+        Color c = EchoMode.ColorForSide(side);
+        EchoSonarRing.Spawn(pos, c, 0.12f, 1.5f, 0.28f, false);
+        EchoVfx.SpawnSparkBurst(pos, c, 14, 6.8f, 0.11f);
+        EchoAudio.PlayWallSpark();
+        EchoCameraRig.Kick(0.12f, 0.06f);
     }
 }
