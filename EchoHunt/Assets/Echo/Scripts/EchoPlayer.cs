@@ -16,6 +16,7 @@ public class EchoPlayer : NetworkBehaviour
 
     public readonly SyncVar<int> Side = new SyncVar<int>(-1);
     public readonly SyncVar<int> RejectedCheats = new SyncVar<int>(0);
+    public readonly SyncVar<bool> IsBot = new SyncVar<bool>(false);
 
     public const float MoveSpeed = 6.5f;
     public const float SonarRange = 12.5f;
@@ -55,6 +56,61 @@ public class EchoPlayer : NetworkBehaviour
     private float _recoil = 0f;
     private Vector3 _lastFramePos;
 
+    // Server-only Stealth Bot AI state
+    private Vector3 _botWaypoint;
+    private Vector3 _botLastKnownPos;
+    private float _botMemoryUntil;
+    private float _botNextSonarTime;
+    private float _botNextWaypointTime;
+    private float _botStrafeDir = 1f;
+    private float _botNextStrafeFlip;
+
+    public static bool HasActiveBot
+    {
+        get
+        {
+            for (int i = 0; i < All.Count; i++)
+                if (All[i] != null && All[i].IsBot.Value) return true;
+            return false;
+        }
+    }
+
+    public static void ServerSpawnBot(FishNet.Managing.NetworkManager manager)
+    {
+        if (manager == null || !manager.IsServerStarted || HasActiveBot) return;
+        NetworkObject playerPrefab = null;
+        var prefabs = manager.SpawnablePrefabs;
+        if (prefabs != null)
+        {
+            int count = prefabs.GetObjectCount();
+            for (int i = 0; i < count; i++)
+            {
+                NetworkObject candidate = prefabs.GetObject(true, i);
+                if (candidate != null && candidate.GetComponent<EchoPlayer>() != null)
+                {
+                    playerPrefab = candidate;
+                    break;
+                }
+            }
+        }
+        if (playerPrefab == null) return;
+
+        NetworkObject nob = Instantiate(playerPrefab);
+        var bot = nob.GetComponent<EchoPlayer>();
+        if (bot != null) bot.IsBot.Value = true;
+        manager.ServerManager.Spawn(nob);
+    }
+
+    public static void ServerDespawnBots()
+    {
+        for (int i = All.Count - 1; i >= 0; i--)
+        {
+            var p = All[i];
+            if (p != null && p.IsServerInitialized && p.IsBot.Value)
+                p.Despawn();
+        }
+    }
+
     public float SonarCooldownRemaining => Mathf.Max(0f, SonarCooldown - (Time.unscaledTime - _lastSonarClientTime));
     public float FireCooldownRemaining => Mathf.Max(0f, FireCooldown - (Time.unscaledTime - _lastFireClientTime));
     public bool IsRevealedNow => Time.time < _revealedUntil;
@@ -83,12 +139,34 @@ public class EchoPlayer : NetworkBehaviour
         base.OnStartServer();
         if (!All.Contains(this)) All.Add(this);
 
+        // If a real human joins and both hunter slots are occupied (one by a bot), free the bot slot for the human.
+        if (!IsBot.Value && AssignAvailableSide() == 2)
+        {
+            for (int i = All.Count - 1; i >= 0; i--)
+            {
+                var other = All[i];
+                if (other != null && other != this && other.IsServerInitialized && other.IsBot.Value)
+                {
+                    other.Despawn();
+                    break;
+                }
+            }
+        }
+
         int assigned = AssignAvailableSide();
         Side.Value = assigned;
         ServerRespawn(forceSend: false, sendRevealRpc: false);
 
+        if (IsBot.Value)
+        {
+            _botNextSonarTime = Time.unscaledTime + Random.Range(1.2f, 2.2f);
+            _botWaypoint = PickBotPatrolPoint();
+            _botNextWaypointTime = Time.unscaledTime + 3.5f;
+        }
+
         if (TimeManager != null) TimeManager.OnTick += OnServerTick;
-        EchoGameState.Announce($"{EchoMode.SideName(assigned)} joined the arena (conn {OwnerId})");
+        string tag = IsBot.Value ? $"{EchoMode.SideName(assigned)} [BOT]" : $"{EchoMode.SideName(assigned)} (conn {OwnerId})";
+        EchoGameState.Announce($"{tag} entered the arena");
     }
 
     public override void OnStopServer()
@@ -418,6 +496,9 @@ public class EchoPlayer : NetworkBehaviour
         if (EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0) return;
 
         float dt = (float)TimeManager.TickDelta;
+        if (IsBot.Value)
+            StepBotAi(dt);
+
         if (_serverMove.sqrMagnitude > 0.0001f)
         {
             Vector3 next = transform.position + new Vector3(_serverMove.x, 0f, _serverMove.y) * (MoveSpeed * dt);
@@ -427,6 +508,131 @@ public class EchoPlayer : NetworkBehaviour
         }
         UpdateVisualOrientation(_serverAim, false);
         if (_nt != null && _nt.IsServerInitialized) _nt.ForceSend();
+    }
+
+    private void StepBotAi(float dt)
+    {
+        float now = Time.unscaledTime;
+
+        // Find live human opponent
+        EchoPlayer target = null;
+        for (int i = 0; i < All.Count; i++)
+        {
+            var p = All[i];
+            if (p != null && p != this && p.Side.Value >= 0 && p.Side.Value < 2)
+            {
+                target = p;
+                break;
+            }
+        }
+
+        if (target == null)
+        {
+            _serverMove = Vector2.zero;
+            return;
+        }
+
+        // Fair stealth memory: bot only updates target position when target is actually revealed!
+        if (target.IsRevealedNow)
+        {
+            _botLastKnownPos = target.transform.position;
+            _botMemoryUntil = now + 3.0f;
+        }
+
+        bool hasMemory = now < _botMemoryUntil;
+
+        // Periodic tactical sonar pulse when hunting or losing sight
+        if (now >= _botNextSonarTime && now - _lastSonarServerTime >= SonarCooldown + 0.1f)
+        {
+            _botNextSonarTime = now + Random.Range(2.4f, 3.6f);
+            ServerExecuteSonar();
+        }
+
+        if (now >= _botNextStrafeFlip)
+        {
+            _botNextStrafeFlip = now + Random.Range(1.2f, 2.4f);
+            _botStrafeDir = -_botStrafeDir;
+        }
+
+        Vector3 myPos = transform.position;
+        Vector3 desiredDir;
+
+        if (hasMemory)
+        {
+            Vector3 toTarget = _botLastKnownPos - myPos;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+            Vector3 fwd = dist > 0.05f ? toTarget / dist : Vector3.left;
+            Vector3 perp = new Vector3(-fwd.z, 0f, fwd.x) * _botStrafeDir;
+
+            if (dist > 7.5f) desiredDir = (fwd + perp * 0.45f).normalized;
+            else if (dist < 3.5f) desiredDir = (-fwd * 0.7f + perp * 0.9f).normalized;
+            else desiredDir = (perp * 0.85f + fwd * 0.25f).normalized;
+
+            _serverAim = new Vector2(fwd.x, fwd.z);
+
+            // Fire Pulse Shot if line of sight to remembered/revealed target is clear
+            if (dist < 14.5f && now - _lastFireServerTime >= FireCooldown + Random.Range(0.18f, 0.42f) && HasClearLineOfSight(myPos, _botLastKnownPos))
+            {
+                float spreadRad = Random.Range(-5.5f, 5.5f) * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(spreadRad);
+                float sin = Mathf.Sin(spreadRad);
+                Vector2 aim = new Vector2(_serverAim.x * cos - _serverAim.y * sin, _serverAim.x * sin + _serverAim.y * cos);
+                ServerExecuteFire(aim);
+            }
+        }
+        else
+        {
+            Vector3 toWp = _botWaypoint - myPos;
+            toWp.y = 0f;
+            if (toWp.magnitude < 1.1f || now >= _botNextWaypointTime)
+            {
+                _botWaypoint = PickBotPatrolPoint();
+                _botNextWaypointTime = now + Random.Range(2.8f, 4.6f);
+                toWp = _botWaypoint - myPos;
+                toWp.y = 0f;
+            }
+            desiredDir = toWp.sqrMagnitude > 0.01f ? toWp.normalized : Vector3.zero;
+            if (desiredDir.sqrMagnitude > 0.01f)
+                _serverAim = new Vector2(desiredDir.x, desiredDir.z);
+        }
+
+        // Obstacle avoidance steer if moving straight into a cover pillar
+        Vector3 probe = myPos + desiredDir * 1.15f;
+        if (EchoArena.HitsWallOrPillar(probe, EchoMode.PlayerRadius * 1.05f))
+        {
+            Vector3 alt = new Vector3(-desiredDir.z, 0f, desiredDir.x) * _botStrafeDir;
+            desiredDir = (desiredDir * 0.2f + alt).normalized;
+        }
+
+        _serverMove = new Vector2(desiredDir.x, desiredDir.z) * 0.88f;
+    }
+
+    private static Vector3 PickBotPatrolPoint()
+    {
+        for (int tries = 0; tries < 12; tries++)
+        {
+            Vector3 candidate = new Vector3(
+                Random.Range(-EchoMode.ArenaHalfW + 1.6f, EchoMode.ArenaHalfW - 1.6f),
+                EchoMode.PlayerY,
+                Random.Range(-EchoMode.ArenaHalfH + 1.4f, EchoMode.ArenaHalfH - 1.4f)
+            );
+            if (!EchoArena.HitsWallOrPillar(candidate, EchoMode.PlayerRadius * 1.8f))
+                return candidate;
+        }
+        return new Vector3(0f, EchoMode.PlayerY, 0f);
+    }
+
+    private static bool HasClearLineOfSight(Vector3 from, Vector3 to)
+    {
+        const int samples = 10;
+        for (int i = 1; i < samples; i++)
+        {
+            Vector3 p = Vector3.Lerp(from, to, i / (float)samples);
+            if (EchoArena.HitsWallOrPillar(p, EchoMode.BoltRadius))
+                return false;
+        }
+        return true;
     }
 
     [ServerRpc]
@@ -474,7 +680,12 @@ public class EchoPlayer : NetworkBehaviour
             RejectCheat("SONAR COOLDOWN REFUSED");
             return;
         }
-        _lastSonarServerTime = now;
+        ServerExecuteSonar();
+    }
+
+    private void ServerExecuteSonar()
+    {
+        _lastSonarServerTime = Time.unscaledTime;
 
         Vector3 origin = transform.position;
         RpcSonarPulse(origin, Side.Value);
@@ -490,9 +701,15 @@ public class EchoPlayer : NetworkBehaviour
             {
                 detected++;
                 other.RpcRevealEcho(RevealDuration, other.transform.position, Side.Value, true);
+                if (IsBot.Value)
+                {
+                    _botLastKnownPos = other.transform.position;
+                    _botMemoryUntil = Time.unscaledTime + 3.2f;
+                }
             }
         }
-        EchoGameState.Announce($"{EchoMode.SideName(Side.Value)} sonar pinged ({detected} target{(detected == 1 ? "" : "s")} revealed)");
+        string label = IsBot.Value ? $"{EchoMode.SideName(Side.Value)} [BOT]" : EchoMode.SideName(Side.Value);
+        EchoGameState.Announce($"{label} sonar pinged ({detected} target{(detected == 1 ? "" : "s")} revealed)");
     }
 
     [ServerRpc]
@@ -507,7 +724,12 @@ public class EchoPlayer : NetworkBehaviour
             RejectCheat("FIRE RATE REFUSED");
             return;
         }
-        _lastFireServerTime = now;
+        ServerExecuteFire(aim);
+    }
+
+    private void ServerExecuteFire(Vector2 aim)
+    {
+        _lastFireServerTime = Time.unscaledTime;
 
         if (!float.IsFinite(aim.x) || !float.IsFinite(aim.y) || aim.sqrMagnitude < 0.001f)
             aim = _serverAim.sqrMagnitude > 0.001f ? _serverAim : Vector2.right;

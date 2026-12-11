@@ -94,6 +94,9 @@ public class EchoProbe : MonoBehaviour
                 case "toggleEsc":
                     if (_hud != null) _hud.TogglePauseMenu();
                     break;
+                case "soloBot":
+                    if (_hud != null) _hud.StartSoloVsBot();
+                    break;
                 case "capture":
                     if (!string.IsNullOrEmpty(cmd.arg))
                     {

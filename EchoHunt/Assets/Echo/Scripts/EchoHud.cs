@@ -63,11 +63,14 @@ public class EchoHud : MonoBehaviour
     private GameObject _mainSettingsPanel;
     private GameObject _playOnlineView;
     private GameObject _playLanView;
+    private GameObject _playBotView;
     private EchoNavButton[] _mainNavButtons;
     private Button _tabOnlineBtn;
     private Button _tabLanBtn;
+    private Button _tabBotBtn;
     private Image _tabOnlineLine;
     private Image _tabLanLine;
+    private Image _tabBotLine;
     private InputField _ipField;
     private InputField _portField;
     private InputField _relayCodeField;
@@ -87,6 +90,7 @@ public class EchoHud : MonoBehaviour
     private Text _score0Text;
     private Text _score1Text;
     private Text _roundText;
+    private Text _amberSideLabel;
     private Image[] _cyanPips;
     private Image[] _amberPips;
     private Image _hudSimBg;
@@ -116,6 +120,9 @@ public class EchoHud : MonoBehaviour
     private Text _pauseSimText;
     private Image _pauseMitBg;
     private Text _pauseMitText;
+    private GameObject _pauseBotRow;
+    private Image _pauseBotBg;
+    private Text _pauseBotText;
     private Text _pauseRefusedText;
     private Slider _pauseVolSlider;
     private Text _pauseVolLabel;
@@ -332,6 +339,40 @@ public class EchoHud : MonoBehaviour
         _manager.ClientManager.StartConnection();
     }
 
+    public void StartSoloVsBot()
+    {
+        if (_manager == null || EchoMode.DedicatedOnly) return;
+        StartDirectHost();
+        StartCoroutine(SpawnBotWhenHostReady());
+    }
+
+    private System.Collections.IEnumerator SpawnBotWhenHostReady()
+    {
+        float deadline = Time.unscaledTime + 5f;
+        while (Time.unscaledTime < deadline && (EchoPlayer.Local == null || !_manager.IsServerStarted))
+            yield return null;
+        if (_manager != null && _manager.IsServerStarted && !EchoPlayer.HasActiveBot)
+        {
+            EchoPlayer.ServerSpawnBot(_manager);
+            Flash("AI HUNTER DEPLOYED  ·  AMBER [BOT]");
+        }
+    }
+
+    private void ToggleBot()
+    {
+        if (_manager == null || !_manager.IsServerStarted) return;
+        if (EchoPlayer.HasActiveBot)
+        {
+            EchoPlayer.ServerDespawnBots();
+            Flash("AI BOT REMOVED");
+        }
+        else
+        {
+            EchoPlayer.ServerSpawnBot(_manager);
+            Flash("AI HUNTER DEPLOYED  ·  AMBER [BOT]");
+        }
+    }
+
     private void JoinDirectIp()
     {
         if (_manager == null) return;
@@ -472,10 +513,11 @@ public class EchoHud : MonoBehaviour
 
         if (!EchoMode.DedicatedOnly)
         {
-            // Clean underline tab selector: ONLINE (UNITY RELAY) | LOCAL / LAN
+            // Clean underline tab selector: ONLINE (RELAY) | LOCAL / LAN | SOLO VS BOT
             var tabRow = MakeRect("TabRow", panel.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -48), Vector2.zero);
-            (_tabOnlineBtn, _tabOnlineLine) = MakeUnderlineTab(tabRow.transform, "ONLINE  (RELAY)", 0f, 0.5f, () => { _playSubTab = 0; RefreshPlaySubTabs(); });
-            (_tabLanBtn, _tabLanLine) = MakeUnderlineTab(tabRow.transform, "LOCAL / LAN", 0.5f, 1.0f, () => { _playSubTab = 1; RefreshPlaySubTabs(); });
+            (_tabOnlineBtn, _tabOnlineLine) = MakeUnderlineTab(tabRow.transform, "ONLINE (RELAY)", 0f, 0.34f, () => { _playSubTab = 0; RefreshPlaySubTabs(); });
+            (_tabLanBtn, _tabLanLine) = MakeUnderlineTab(tabRow.transform, "LOCAL / LAN", 0.34f, 0.67f, () => { _playSubTab = 1; RefreshPlaySubTabs(); });
+            (_tabBotBtn, _tabBotLine) = MakeUnderlineTab(tabRow.transform, "SOLO VS BOT", 0.67f, 1.0f, () => { _playSubTab = 2; RefreshPlaySubTabs(); });
 
             // Sub-view 0: ONLINE UNITY RELAY (+5 Bonus)
             _playOnlineView = MakeRect("OnlineView", panel.transform, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -68));
@@ -511,6 +553,17 @@ public class EchoHud : MonoBehaviour
 
             MakeDivider(_playLanView.transform, "OR JOIN BY IP ADDRESS", -166);
             BuildIpPortJoinRow(_playLanView.transform, -200, "JOIN");
+
+            // Sub-view 2: SOLO VS AI STEALTH BOT
+            _playBotView = MakeRect("BotView", panel.transform, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -68));
+            MakeText(_playBotView.transform, "Desc", "Practice solo against a fair server-authoritative Stealth AI Hunter. The bot patrols cover pillars, pulses sonar to locate you, and fires Pulse Shots when it spots you.", 15, false, ColTextMuted, TextAnchor.UpperLeft,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -84), Vector2.zero);
+
+            MakePrimaryButton(_playBotView.transform, "DEPLOY SOLO VS AI BOT", ColAmber, ColObsidian,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -162), new Vector2(0, -104), StartSoloVsBot);
+
+            MakeText(_playBotView.transform, "Tip", "If a real player joins your session, the AI bot automatically yields its slot.", 13, false, ColTextMuted, TextAnchor.MiddleLeft,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -212), new Vector2(0, -176));
         }
         else
         {
@@ -661,8 +714,8 @@ public class EchoHud : MonoBehaviour
         _score1Text = MakeText(sb.transform, "S1", "0", 34, true, ColTextMain, TextAnchor.MiddleLeft,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(42, -24), new Vector2(95, 24));
 
-        MakeText(sb.transform, "AmberLbl", "AMBER", 13, true, ColAmber, TextAnchor.MiddleRight,
-            new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-110, 4), new Vector2(-24, 24));
+        _amberSideLabel = MakeText(sb.transform, "AmberLbl", "AMBER", 13, true, ColAmber, TextAnchor.MiddleRight,
+            new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-130, 4), new Vector2(-24, 24));
         _amberPips = new Image[EchoMode.HitsToWin];
         for (int i = 0; i < EchoMode.HitsToWin; i++)
         {
@@ -791,7 +844,7 @@ public class EchoHud : MonoBehaviour
         _pauseNavButtons[4] = MakeEditorialNav(left.transform, "04", "QUIT TO DESKTOP", -705, QuitGame, danger: true);
 
         // Right Drawer inside Pause Menu
-        var drawer = MakeRect("PauseDrawer", root.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(615, -245), new Vector2(1175, 225));
+        var drawer = MakeRect("PauseDrawer", root.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(615, -265), new Vector2(1175, 245));
         var dBg = AddImage(drawer, "Bg", EchoUiArt.ChamferPanel, ColDrawerBg);
         dBg.type = Image.Type.Sliced;
         StretchFull(dBg.rectTransform);
@@ -806,18 +859,20 @@ public class EchoHud : MonoBehaviour
         MakeText(_pauseLabPanel.transform, "Heading", "NETCODE & AUTHORITY LAB", 19, true, ColTextMain, TextAnchor.MiddleLeft,
             new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -34), Vector2.zero);
 
-        (_pauseSimBg, _pauseSimText) = MakeToggleRow(_pauseLabPanel.transform, "150 MS LATENCY SIMULATOR", "Injects artificial packet delay to test RTT & feel.", -54, ToggleLatency150);
-        (_pauseMitBg, _pauseMitText) = MakeToggleRow(_pauseLabPanel.transform, "LATENCY MITIGATION", "3-tick NetworkTransform interpolation + instant local sonar cue.", -136, ToggleMitigation);
+        (_pauseSimBg, _pauseSimText) = MakeToggleRow(_pauseLabPanel.transform, "150 MS LATENCY SIMULATOR", "Injects artificial packet delay to test RTT & feel.", -46, ToggleLatency150);
+        (_pauseMitBg, _pauseMitText) = MakeToggleRow(_pauseLabPanel.transform, "LATENCY MITIGATION", "3-tick interpolation + instant local sonar cue.", -120, ToggleMitigation);
+        (_pauseBotBg, _pauseBotText) = MakeToggleRow(_pauseLabPanel.transform, "AI STEALTH BOT (AMBER)", "Spawn or remove an AI opponent (Host/Server only).", -194, ToggleBot);
+        _pauseBotRow = _pauseBotBg.transform.parent.parent.gameObject;
 
-        MakeDivider(_pauseLabPanel.transform, "CHEAT VERIFICATION TRIGGERS", -222);
+        MakeDivider(_pauseLabPanel.transform, "CHEAT VERIFICATION TRIGGERS", -274);
 
-        MakeSecondaryButton(_pauseLabPanel.transform, "[C] 12x FIRE SPAM", new Vector2(0, 1), new Vector2(0.49f, 1), new Vector2(0, -304), new Vector2(0, -254), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("C"); });
-        MakeSecondaryButton(_pauseLabPanel.transform, "[X] 50x SPEED HACK", new Vector2(0.51f, 1), new Vector2(1f, 1), new Vector2(0, -304), new Vector2(0, -254), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("X"); });
-        MakeSecondaryButton(_pauseLabPanel.transform, "[T] TELEPORT CENTER", new Vector2(0, 1), new Vector2(0.49f, 1), new Vector2(0, -366), new Vector2(0, -316), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("T"); });
-        MakeSecondaryButton(_pauseLabPanel.transform, "[G] WRITE SCORE = 9", new Vector2(0.51f, 1), new Vector2(1f, 1), new Vector2(0, -366), new Vector2(0, -316), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("G"); });
+        MakeSecondaryButton(_pauseLabPanel.transform, "[C] 12x FIRE SPAM", new Vector2(0, 1), new Vector2(0.49f, 1), new Vector2(0, -342), new Vector2(0, -298), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("C"); });
+        MakeSecondaryButton(_pauseLabPanel.transform, "[X] 50x SPEED HACK", new Vector2(0.51f, 1), new Vector2(1f, 1), new Vector2(0, -342), new Vector2(0, -298), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("X"); });
+        MakeSecondaryButton(_pauseLabPanel.transform, "[T] TELEPORT CENTER", new Vector2(0, 1), new Vector2(0.49f, 1), new Vector2(0, -394), new Vector2(0, -350), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("T"); });
+        MakeSecondaryButton(_pauseLabPanel.transform, "[G] WRITE SCORE = 9", new Vector2(0.51f, 1), new Vector2(1f, 1), new Vector2(0, -394), new Vector2(0, -350), () => { _pauseOpen = false; EchoPlayer.Local?.TriggerAction("G"); });
 
         _pauseRefusedText = MakeText(_pauseLabPanel.transform, "Refused", "Server Refused Cheats: 0", 13, true, ColTextMuted, TextAnchor.MiddleLeft,
-            new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 26));
+            new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, -14), new Vector2(0, 12));
 
         // Tab 1: Audio
         _pauseAudioPanel = MakeRect("AudioPanel", drawer.transform, Vector2.zero, Vector2.one, new Vector2(36, 32), new Vector2(-36, -32));
@@ -907,6 +962,7 @@ public class EchoHud : MonoBehaviour
         {
             _score0Text.text = gs.Score0.Value.ToString();
             _score1Text.text = gs.Score1.Value.ToString();
+            if (_amberSideLabel != null) _amberSideLabel.text = EchoPlayer.HasActiveBot ? "AMBER · BOT" : "AMBER";
             _roundText.text = gs.WinnerSide.Value >= 0 ? "WIN" : $"RD {gs.RoundNumber.Value:00}";
             for (int i = 0; i < _cyanPips.Length; i++)
                 _cyanPips[i].color = i < gs.Score0.Value ? ColCyan : new Color(1f, 1f, 1f, 0.14f);
@@ -980,6 +1036,15 @@ public class EchoHud : MonoBehaviour
         _pauseMitText.text = EchoPlayer.MitigationEnabled ? "ON" : "OFF";
         _pauseMitText.color = EchoPlayer.MitigationEnabled ? ColObsidian : ColTextMuted;
 
+        if (_pauseBotRow != null)
+        {
+            _pauseBotRow.SetActive(serverOn);
+            bool hasBot = EchoPlayer.HasActiveBot;
+            _pauseBotBg.color = hasBot ? ColAmber : ColSurface;
+            _pauseBotText.text = hasBot ? "REMOVE" : "SPAWN";
+            _pauseBotText.color = hasBot ? ColObsidian : ColTextMain;
+        }
+
         int refused = EchoPlayer.Local != null ? EchoPlayer.Local.RejectedCheats.Value : 0;
         _pauseRefusedText.text = $"Server Refused Cheats: {refused}";
         _pauseLeaveText.text = isHost ? "END HOST SESSION" : "LEAVE MATCH";
@@ -1023,10 +1088,13 @@ public class EchoHud : MonoBehaviour
         if (EchoMode.DedicatedOnly || _playOnlineView == null) return;
         _playOnlineView.SetActive(_playSubTab == 0);
         _playLanView.SetActive(_playSubTab == 1);
+        if (_playBotView != null) _playBotView.SetActive(_playSubTab == 2);
         _tabOnlineLine.color = _playSubTab == 0 ? ColCyan : new Color(1, 1, 1, 0.08f);
         _tabLanLine.color = _playSubTab == 1 ? ColCyan : new Color(1, 1, 1, 0.08f);
+        if (_tabBotLine != null) _tabBotLine.color = _playSubTab == 2 ? ColAmber : new Color(1, 1, 1, 0.08f);
         _tabOnlineBtn.GetComponentInChildren<Text>().color = _playSubTab == 0 ? ColTextMain : ColTextMuted;
         _tabLanBtn.GetComponentInChildren<Text>().color = _playSubTab == 1 ? ColTextMain : ColTextMuted;
+        if (_tabBotBtn != null) _tabBotBtn.GetComponentInChildren<Text>().color = _playSubTab == 2 ? ColAmber : ColTextMuted;
     }
 
     private void RefreshPauseTabs()
