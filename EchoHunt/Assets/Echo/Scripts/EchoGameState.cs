@@ -56,6 +56,12 @@ public class EchoGameState : NetworkBehaviour
         if (Score0.Value >= EchoMode.HitsToWin || Score1.Value >= EchoMode.HitsToWin)
         {
             WinnerSide.Value = shooterSide;
+            // Clear any in-flight bolts so no phantom hits happen after round victory
+            foreach (var bolt in FindObjectsByType<EchoBolt>(FindObjectsSortMode.None))
+            {
+                if (bolt != null && bolt.IsServerInitialized)
+                    bolt.Despawn();
+            }
             string winMsg = $"{EchoMode.SideName(shooterSide)} WINS ROUND {RoundNumber.Value}!";
             Announce(winMsg);
             RpcMatchBanner(winMsg, hitPos, shooterSide, true);

@@ -612,7 +612,7 @@ public class EchoHud : MonoBehaviour
         MakeBriefingRow(panel.transform, EchoUiArt.Circle, ColTextMuted, "01 · MOVE IN DARKNESS",
             "Use WASD to navigate six cover pillars. Your rival cannot see you while cloaked.", -62);
         MakeBriefingRow(panel.transform, EchoUiArt.SonarIcon, ColCyan, "02 · SONAR PULSE  [SPACE]",
-            "Illuminates cover & reveals enemies within 12.5u for 2.4s — while briefly exposing your origin.", -168);
+            "Illuminates cover & reveals enemies within 9u for 2.2s — while briefly exposing your origin.", -168);
         MakeBriefingRow(panel.transform, EchoUiArt.PulseIcon, ColAmber, "03 · PULSE SHOT  [LMB / F]",
             "Server-simulated plasma bolt (0.6s CD). First hunter to 3 hits wins the round.", -274);
 

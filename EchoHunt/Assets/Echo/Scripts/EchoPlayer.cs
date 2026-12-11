@@ -5,6 +5,7 @@ using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 public class EchoPlayer : NetworkBehaviour
 {
@@ -17,18 +18,21 @@ public class EchoPlayer : NetworkBehaviour
     public readonly SyncVar<int> Side = new SyncVar<int>(-1);
     public readonly SyncVar<int> RejectedCheats = new SyncVar<int>(0);
     public readonly SyncVar<bool> IsBot = new SyncVar<bool>(false);
+    public readonly SyncVar<float> SyncAimAngle = new SyncVar<float>(0f);
 
     public const float MoveSpeed = 6.5f;
-    public const float SonarRange = 12.5f;
+    public const float SonarRange = 9.0f;
     public const float SonarCooldown = 2.0f;
     public const float FireCooldown = 0.6f;
-    public const float RevealDuration = 2.4f;
-    public const float SelfRevealSonar = 1.1f;
-    public const float SelfRevealFire = 0.85f;
+    public const float RevealDuration = 2.2f;
+    public const float SelfRevealSonar = 1.05f;
+    public const float SelfRevealFire = 0.80f;
+    public const float SpawnInvulnDuration = 1.25f;
 
     private NetworkTransform _nt;
     private Renderer[] _renderers;
     private Light _hunterLight;
+    private LineRenderer _laserSight;
     private Transform _visualRoot;
     private Transform _ringSpinner;
     private GameObject _chassisGo;
@@ -53,17 +57,24 @@ public class EchoPlayer : NetworkBehaviour
     private float _lastFireClientTime = -10f;
     private float _lastCheatLogTime = -10f;
     private float _revealedUntil = 0f;
+    private float _invulnUntil = 0f;
     private float _recoil = 0f;
-    private Vector3 _lastFramePos;
 
-    // Server-only Stealth Bot AI state
+    // Server-only fair Stealth Bot AI state (NEVER reads live cloaked position!)
     private Vector3 _botWaypoint;
-    private Vector3 _botLastKnownPos;
+    private Vector3 _botMemoryPos;
     private float _botMemoryUntil;
+    private float _botReactionReadyTime;
     private float _botNextSonarTime;
     private float _botNextWaypointTime;
+    private float _botNextAllowedFireTime;
     private float _botStrafeDir = 1f;
     private float _botNextStrafeFlip;
+
+    public float SonarCooldownRemaining => Mathf.Max(0f, SonarCooldown - (Time.unscaledTime - _lastSonarClientTime));
+    public float FireCooldownRemaining => Mathf.Max(0f, FireCooldown - (Time.unscaledTime - _lastFireClientTime));
+    public bool IsRevealedNow => Time.time < _revealedUntil;
+    public bool IsInvulnerable => Time.unscaledTime < _invulnUntil;
 
     public static bool HasActiveBot
     {
@@ -111,9 +122,25 @@ public class EchoPlayer : NetworkBehaviour
         }
     }
 
-    public float SonarCooldownRemaining => Mathf.Max(0f, SonarCooldown - (Time.unscaledTime - _lastSonarClientTime));
-    public float FireCooldownRemaining => Mathf.Max(0f, FireCooldown - (Time.unscaledTime - _lastFireClientTime));
-    public bool IsRevealedNow => Time.time < _revealedUntil;
+    // Notify any active AI bot of a single point-in-time sensory event (sonar hit or nearby gunfire/ping).
+    // The bot remembers ONLY that static snapshot — it NEVER tracks live movement through darkness!
+    public static void NotifyBotsOfSensoryPing(Vector3 worldPos, int sourceSide, float memorySeconds, float inaccuracyRadius)
+    {
+        float now = Time.unscaledTime;
+        for (int i = 0; i < All.Count; i++)
+        {
+            var bot = All[i];
+            if (bot == null || !bot.IsServerInitialized || !bot.IsBot.Value) continue;
+            if (bot.Side.Value == sourceSide || bot.Side.Value >= 2) continue;
+
+            Vector2 jitter = Random.insideUnitCircle * inaccuracyRadius;
+            bot._botMemoryPos = new Vector3(worldPos.x + jitter.x, EchoMode.PlayerY, worldPos.z + jitter.y);
+            bot._botMemoryUntil = now + memorySeconds;
+            // Realistic human reaction delay before bot can fire at a newly detected ping
+            if (now >= bot._botReactionReadyTime)
+                bot._botReactionReadyTime = now + Random.Range(0.38f, 0.58f);
+        }
+    }
 
     private void Awake()
     {
@@ -139,7 +166,6 @@ public class EchoPlayer : NetworkBehaviour
         base.OnStartServer();
         if (!All.Contains(this)) All.Add(this);
 
-        // If a real human joins and both hunter slots are occupied (one by a bot), free the bot slot for the human.
         if (!IsBot.Value && AssignAvailableSide() == 2)
         {
             for (int i = All.Count - 1; i >= 0; i--)
@@ -159,7 +185,9 @@ public class EchoPlayer : NetworkBehaviour
 
         if (IsBot.Value)
         {
-            _botNextSonarTime = Time.unscaledTime + Random.Range(1.2f, 2.2f);
+            _botMemoryUntil = 0f;
+            _botNextSonarTime = Time.unscaledTime + Random.Range(2.2f, 3.4f);
+            _botNextAllowedFireTime = Time.unscaledTime + 2.0f;
             _botWaypoint = PickBotPatrolPoint();
             _botNextWaypointTime = Time.unscaledTime + 3.5f;
         }
@@ -172,8 +200,9 @@ public class EchoPlayer : NetworkBehaviour
     public override void OnStopServer()
     {
         if (TimeManager != null) TimeManager.OnTick -= OnServerTick;
-        EchoGameState.Announce($"{EchoMode.SideName(Side.Value)} disconnected (conn {OwnerId})");
-        All.Remove(this);
+        string tag = IsBot.Value ? $"{EchoMode.SideName(Side.Value)} [BOT]" : $"{EchoMode.SideName(Side.Value)} (conn {OwnerId})";
+        EchoGameState.Announce($"{tag} left the arena");
+        if (!IsClientInitialized) All.Remove(this);
         base.OnStopServer();
     }
 
@@ -181,21 +210,26 @@ public class EchoPlayer : NetworkBehaviour
     {
         base.OnStartClient();
         if (!All.Contains(this)) All.Add(this);
-        if (IsOwner) Local = this;
+        if (IsOwner && !IsBot.Value)
+        {
+            Local = this;
+            _localAim = Side.Value == 1 ? Vector2.left : Vector2.right;
+            EnsureLaserSight();
+        }
 
-        _lastFramePos = transform.position;
         ApplyInterpolationSetting();
         ApplySideVisual(Side.Value, false);
-        _revealedUntil = Time.time + 1.8f;
+        // Brief initial spawn glint only (0.85s) so hunters quickly slip into darkness.
+        _revealedUntil = Time.time + 0.85f;
 
-        if (IsOwner && TimeManager != null) TimeManager.OnTick += OnClientTick;
+        if (IsOwner && !IsBot.Value && TimeManager != null) TimeManager.OnTick += OnClientTick;
     }
 
     public override void OnStopClient()
     {
         if (TimeManager != null) TimeManager.OnTick -= OnClientTick;
         if (Local == this) Local = null;
-        All.Remove(this);
+        if (!IsServerInitialized) All.Remove(this);
         base.OnStopClient();
     }
 
@@ -204,6 +238,20 @@ public class EchoPlayer : NetworkBehaviour
         Side.OnChange -= OnSideChanged;
         if (Local == this) Local = null;
         All.Remove(this);
+    }
+
+    private void EnsureLaserSight()
+    {
+        if (_laserSight != null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || Application.isBatchMode)
+            return;
+        var go = new GameObject("LocalLaserSight");
+        go.transform.SetParent(transform, false);
+        _laserSight = go.AddComponent<LineRenderer>();
+        _laserSight.useWorldSpace = true;
+        _laserSight.positionCount = 2;
+        _laserSight.startWidth = 0.045f;
+        _laserSight.endWidth = 0.015f;
+        _laserSight.sharedMaterial = EchoArena.SharedParticleMaterial();
     }
 
     private int AssignAvailableSide()
@@ -227,11 +275,27 @@ public class EchoPlayer : NetworkBehaviour
         if (!IsServerInitialized) return;
         _serverMove = Vector2.zero;
         _serverAim = Side.Value == 0 ? Vector2.right : Vector2.left;
+        SyncAimAngle.Value = Mathf.Atan2(_serverAim.y, _serverAim.x);
         transform.position = EchoMode.SpawnForSide(Side.Value);
+        _invulnUntil = Time.unscaledTime + SpawnInvulnDuration;
+
+        // Clear bot memory on any respawn so bot never spawn-camps or remembers pre-death position!
+        for (int i = 0; i < All.Count; i++)
+        {
+            if (All[i] != null && All[i].IsBot.Value)
+                All[i]._botMemoryUntil = 0f;
+        }
+        if (IsBot.Value)
+        {
+            _botMemoryUntil = 0f;
+            _botNextAllowedFireTime = Time.unscaledTime + 1.8f;
+            _botWaypoint = PickBotPatrolPoint();
+        }
+
         UpdateVisualOrientation(_serverAim, true);
         if (forceSend && _nt != null && _nt.IsServerInitialized) _nt.ForceSend();
         if (sendRevealRpc && Side.Value < 2)
-            RpcRevealEcho(1.6f, transform.position, Side.Value, false);
+            RpcRevealEcho(0.75f, transform.position, Side.Value, false);
     }
 
     private void OnSideChanged(int prev, int next, bool asServer)
@@ -242,7 +306,7 @@ public class EchoPlayer : NetworkBehaviour
     private void ApplySideVisual(int side, bool pingedBoost)
     {
         Color c = EchoMode.ColorForSide(side);
-        float pulse = pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.1f;
+        float pulse = pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.0f;
 
         if (_chassisGo != null)
             EchoArena.PaintLit(_chassisGo, new Color(0.08f, 0.11f, 0.16f), 0.72f, 0.78f);
@@ -260,8 +324,8 @@ public class EchoPlayer : NetworkBehaviour
         if (_hunterLight != null)
         {
             _hunterLight.color = c;
-            _hunterLight.range = pingedBoost ? 6.5f : 4.8f;
-            _hunterLight.intensity = pingedBoost ? 3.8f : 2.2f;
+            _hunterLight.range = pingedBoost ? 6.2f : 4.6f;
+            _hunterLight.intensity = pingedBoost ? 3.6f : 2.1f;
         }
     }
 
@@ -289,12 +353,43 @@ public class EchoPlayer : NetworkBehaviour
     {
         UpdateStealthAndAnimation();
 
-        if (!IsOwner || !IsClientInitialized) return;
+        if (!IsOwner || IsBot.Value || !IsClientInitialized) return;
         if (Side.Value >= 2) return;
 
         ReadLocalInput();
-        if (MitigationEnabled)
-            UpdateVisualOrientation(_localAim, false);
+        UpdateVisualOrientation(_localAim, false);
+        UpdateLaserSight();
+    }
+
+    private void UpdateLaserSight()
+    {
+        if (_laserSight == null) return;
+        bool active = Side.Value >= 0 && Side.Value < 2 && !EchoHud.BlocksGameplayInput;
+        _laserSight.enabled = active;
+        if (!active) return;
+
+        Vector3 dir = new Vector3(_localAim.x, 0f, _localAim.y).normalized;
+        Vector3 start = new Vector3(transform.position.x, EchoMode.BoltY, transform.position.z) + dir * 0.58f;
+        float maxLen = 3.2f;
+        Vector3 end = start + dir * maxLen;
+
+        // Clip short tactical laser sight cleanly against pillars/walls
+        const int steps = 16;
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector3 probe = start + dir * (maxLen * (i / (float)steps));
+            if (EchoArena.HitsWallOrPillar(probe, 0.08f))
+            {
+                end = probe;
+                break;
+            }
+        }
+
+        Color c = EchoMode.ColorForSide(Side.Value);
+        _laserSight.startColor = new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f, 0.55f);
+        _laserSight.endColor = new Color(c.r, c.g, c.b, 0.04f);
+        _laserSight.SetPosition(0, start);
+        _laserSight.SetPosition(1, end);
     }
 
     private void UpdateStealthAndAnimation()
@@ -306,7 +401,7 @@ public class EchoPlayer : NetworkBehaviour
         {
             visible = false;
         }
-        else if (IsOwner)
+        else if (IsOwner && !IsBot.Value)
         {
             visible = true;
         }
@@ -319,7 +414,7 @@ public class EchoPlayer : NetworkBehaviour
 
         for (int i = 0; i < _renderers.Length; i++)
         {
-            if (_renderers[i] != null)
+            if (_renderers[i] != null && _renderers[i] != _laserSight)
                 _renderers[i].enabled = visible;
         }
 
@@ -331,23 +426,21 @@ public class EchoPlayer : NetworkBehaviour
             ApplySideVisual(Side.Value, Time.time < _revealedUntil);
             if (_visualRoot != null)
             {
-                _recoil = Mathf.MoveTowards(_recoil, 0f, Time.deltaTime * 2.2f);
-                float bob = Mathf.Sin(Time.time * 4.2f + Side.Value * 1.7f) * 0.06f;
+                _recoil = Mathf.MoveTowards(_recoil, 0f, Time.deltaTime * 2.4f);
+                float bob = Mathf.Sin(Time.time * 4.2f + Side.Value * 1.7f) * 0.055f;
                 Vector3 back = -_visualRoot.forward * _recoil;
                 _visualRoot.localPosition = new Vector3(back.x, bob, back.z);
             }
             if (_ringSpinner != null)
                 _ringSpinner.Rotate(0f, 130f * Time.deltaTime, 0f, Space.Self);
 
-            // For non-owner moving drones, orient smoothly along velocity delta
-            if (!IsOwner)
+            // Sync remote player & bot facing direction cleanly from authoritative SyncAimAngle!
+            if (!IsOwner || IsBot.Value)
             {
-                Vector3 delta = transform.position - _lastFramePos;
-                if (delta.sqrMagnitude > 0.0001f)
-                    UpdateVisualOrientation(new Vector2(delta.x, delta.z).normalized, false);
+                float a = SyncAimAngle.Value;
+                UpdateVisualOrientation(new Vector2(Mathf.Cos(a), Mathf.Sin(a)), false);
             }
         }
-        _lastFramePos = transform.position;
     }
 
     private void UpdateVisualOrientation(Vector2 aim, bool instant)
@@ -392,7 +485,7 @@ public class EchoPlayer : NetworkBehaviour
             {
                 Vector3 hit = ray.GetPoint(enter);
                 Vector2 diff = new Vector2(hit.x - transform.position.x, hit.z - transform.position.z);
-                if (diff.sqrMagnitude > 0.04f) _localAim = diff.normalized;
+                if (diff.sqrMagnitude > 0.09f) _localAim = diff.normalized;
             }
         }
         else if (_localMove.sqrMagnitude > 0.04f)
@@ -419,18 +512,22 @@ public class EchoPlayer : NetworkBehaviour
 
     public void TriggerAction(string action)
     {
-        if (!IsOwner || !IsClientInitialized) return;
+        if (!IsOwner || IsBot.Value || !IsClientInitialized) return;
         switch (action)
         {
             case "Space":
-                if (MitigationEnabled && SonarCooldownRemaining <= 0.05f)
-                    EchoSonarRing.Spawn(transform.position, EchoMode.ColorForSide(Side.Value) * 0.45f, 0.35f, 3.2f, 0.25f, false);
+                // Do not spam server or reset UI cooldown if still cooling down!
+                if (SonarCooldownRemaining > 0.04f) return;
+                if (MitigationEnabled)
+                    EchoSonarRing.Spawn(transform.position, EchoMode.ColorForSide(Side.Value) * 0.45f, 0.35f, 3.0f, 0.25f, false);
                 _lastSonarClientTime = Time.unscaledTime;
                 ServerRequestSonar();
                 break;
 
             case "Fire":
             case "F":
+                // Do not spam server or reset UI cooldown if still cooling down!
+                if (FireCooldownRemaining > 0.04f) return;
                 _recoil = 0.22f;
                 _lastFireClientTime = Time.unscaledTime;
                 ServerRequestFire(_localAim);
@@ -486,7 +583,7 @@ public class EchoPlayer : NetworkBehaviour
 
     private void OnClientTick()
     {
-        if (!IsOwner || !IsClientInitialized || Side.Value >= 2) return;
+        if (!IsOwner || IsBot.Value || !IsClientInitialized || Side.Value >= 2) return;
         ServerSetInput(_localMove, _localAim);
     }
 
@@ -506,6 +603,8 @@ public class EchoPlayer : NetworkBehaviour
             next.y = EchoMode.PlayerY;
             transform.position = next;
         }
+        if (_serverAim.sqrMagnitude > 0.001f)
+            SyncAimAngle.Value = Mathf.Atan2(_serverAim.y, _serverAim.x);
         UpdateVisualOrientation(_serverAim, false);
         if (_nt != null && _nt.IsServerInitialized) _nt.ForceSend();
     }
@@ -514,43 +613,35 @@ public class EchoPlayer : NetworkBehaviour
     {
         float now = Time.unscaledTime;
 
-        // Find live human opponent
-        EchoPlayer target = null;
+        // Check if an opponent exists (NEVER reads opponent's live cloaked transform!)
+        bool opponentExists = false;
         for (int i = 0; i < All.Count; i++)
         {
             var p = All[i];
             if (p != null && p != this && p.Side.Value >= 0 && p.Side.Value < 2)
             {
-                target = p;
+                opponentExists = true;
                 break;
             }
         }
-
-        if (target == null)
+        if (!opponentExists)
         {
             _serverMove = Vector2.zero;
             return;
         }
 
-        // Fair stealth memory: bot only updates target position when target is actually revealed!
-        if (target.IsRevealedNow)
-        {
-            _botLastKnownPos = target.transform.position;
-            _botMemoryUntil = now + 3.0f;
-        }
-
         bool hasMemory = now < _botMemoryUntil;
 
-        // Periodic tactical sonar pulse when hunting or losing sight
-        if (now >= _botNextSonarTime && now - _lastSonarServerTime >= SonarCooldown + 0.1f)
+        // Pulse sonar periodically while hunting (3.2–4.8s interval so bot also exposes itself fairly)
+        if (now >= _botNextSonarTime && now - _lastSonarServerTime >= SonarCooldown + 0.4f)
         {
-            _botNextSonarTime = now + Random.Range(2.4f, 3.6f);
+            _botNextSonarTime = now + Random.Range(3.2f, 4.8f);
             ServerExecuteSonar();
         }
 
         if (now >= _botNextStrafeFlip)
         {
-            _botNextStrafeFlip = now + Random.Range(1.2f, 2.4f);
+            _botNextStrafeFlip = now + Random.Range(1.4f, 2.6f);
             _botStrafeDir = -_botStrafeDir;
         }
 
@@ -559,22 +650,27 @@ public class EchoPlayer : NetworkBehaviour
 
         if (hasMemory)
         {
-            Vector3 toTarget = _botLastKnownPos - myPos;
-            toTarget.y = 0f;
-            float dist = toTarget.magnitude;
-            Vector3 fwd = dist > 0.05f ? toTarget / dist : Vector3.left;
+            // Move & aim ONLY toward the remembered static snapshot (_botMemoryPos), never wallhack-tracking!
+            Vector3 toMem = _botMemoryPos - myPos;
+            toMem.y = 0f;
+            float dist = toMem.magnitude;
+            Vector3 fwd = dist > 0.1f ? toMem / dist : Vector3.left;
             Vector3 perp = new Vector3(-fwd.z, 0f, fwd.x) * _botStrafeDir;
 
-            if (dist > 7.5f) desiredDir = (fwd + perp * 0.45f).normalized;
-            else if (dist < 3.5f) desiredDir = (-fwd * 0.7f + perp * 0.9f).normalized;
-            else desiredDir = (perp * 0.85f + fwd * 0.25f).normalized;
+            if (dist > 7.0f) desiredDir = (fwd + perp * 0.45f).normalized;
+            else if (dist < 3.5f) desiredDir = (-fwd * 0.65f + perp * 0.9f).normalized;
+            else desiredDir = (perp * 0.85f + fwd * 0.2f).normalized;
 
             _serverAim = new Vector2(fwd.x, fwd.z);
 
-            // Fire Pulse Shot if line of sight to remembered/revealed target is clear
-            if (dist < 14.5f && now - _lastFireServerTime >= FireCooldown + Random.Range(0.18f, 0.42f) && HasClearLineOfSight(myPos, _botLastKnownPos))
+            // Fire only after human reaction delay, with fair cadence (1.0–1.5s) and ±9.5° human spread
+            if (now >= _botReactionReadyTime && now >= _botNextAllowedFireTime
+                && dist > 1.2f && dist < 13.0f
+                && now - _lastFireServerTime >= FireCooldown + 0.1f
+                && HasClearLineOfSight(myPos, _botMemoryPos))
             {
-                float spreadRad = Random.Range(-5.5f, 5.5f) * Mathf.Deg2Rad;
+                _botNextAllowedFireTime = now + Random.Range(1.05f, 1.55f);
+                float spreadRad = Random.Range(-9.5f, 9.5f) * Mathf.Deg2Rad;
                 float cos = Mathf.Cos(spreadRad);
                 float sin = Mathf.Sin(spreadRad);
                 Vector2 aim = new Vector2(_serverAim.x * cos - _serverAim.y * sin, _serverAim.x * sin + _serverAim.y * cos);
@@ -583,6 +679,7 @@ public class EchoPlayer : NetworkBehaviour
         }
         else
         {
+            // Blind patrol around cover pillars when opponent is hidden
             Vector3 toWp = _botWaypoint - myPos;
             toWp.y = 0f;
             if (toWp.magnitude < 1.1f || now >= _botNextWaypointTime)
@@ -597,27 +694,27 @@ public class EchoPlayer : NetworkBehaviour
                 _serverAim = new Vector2(desiredDir.x, desiredDir.z);
         }
 
-        // Obstacle avoidance steer if moving straight into a cover pillar
-        Vector3 probe = myPos + desiredDir * 1.15f;
-        if (EchoArena.HitsWallOrPillar(probe, EchoMode.PlayerRadius * 1.05f))
+        // Smooth obstacle avoidance around cover pillars
+        Vector3 probe = myPos + desiredDir * 1.2f;
+        if (EchoArena.HitsWallOrPillar(probe, EchoMode.PlayerRadius * 1.1f))
         {
             Vector3 alt = new Vector3(-desiredDir.z, 0f, desiredDir.x) * _botStrafeDir;
-            desiredDir = (desiredDir * 0.2f + alt).normalized;
+            desiredDir = (desiredDir * 0.15f + alt).normalized;
         }
 
-        _serverMove = new Vector2(desiredDir.x, desiredDir.z) * 0.88f;
+        _serverMove = new Vector2(desiredDir.x, desiredDir.z) * 0.80f;
     }
 
     private static Vector3 PickBotPatrolPoint()
     {
-        for (int tries = 0; tries < 12; tries++)
+        for (int tries = 0; tries < 14; tries++)
         {
             Vector3 candidate = new Vector3(
-                Random.Range(-EchoMode.ArenaHalfW + 1.6f, EchoMode.ArenaHalfW - 1.6f),
+                Random.Range(-EchoMode.ArenaHalfW + 1.8f, EchoMode.ArenaHalfW - 1.8f),
                 EchoMode.PlayerY,
-                Random.Range(-EchoMode.ArenaHalfH + 1.4f, EchoMode.ArenaHalfH - 1.4f)
+                Random.Range(-EchoMode.ArenaHalfH + 1.5f, EchoMode.ArenaHalfH - 1.5f)
             );
-            if (!EchoArena.HitsWallOrPillar(candidate, EchoMode.PlayerRadius * 1.8f))
+            if (!EchoArena.HitsWallOrPillar(candidate, EchoMode.PlayerRadius * 1.9f))
                 return candidate;
         }
         return new Vector3(0f, EchoMode.PlayerY, 0f);
@@ -625,7 +722,7 @@ public class EchoPlayer : NetworkBehaviour
 
     private static bool HasClearLineOfSight(Vector3 from, Vector3 to)
     {
-        const int samples = 10;
+        const int samples = 12;
         for (int i = 1; i < samples; i++)
         {
             Vector3 p = Vector3.Lerp(from, to, i / (float)samples);
@@ -690,6 +787,10 @@ public class EchoPlayer : NetworkBehaviour
         Vector3 origin = transform.position;
         RpcSonarPulse(origin, Side.Value);
 
+        // If a human pulses sonar, nearby bots hear the origin snapshot (with slight inaccuracy), just like a human sees the ring!
+        if (!IsBot.Value)
+            NotifyBotsOfSensoryPing(origin, Side.Value, 1.5f, 0.9f);
+
         int detected = 0;
         for (int i = 0; i < All.Count; i++)
         {
@@ -703,8 +804,10 @@ public class EchoPlayer : NetworkBehaviour
                 other.RpcRevealEcho(RevealDuration, other.transform.position, Side.Value, true);
                 if (IsBot.Value)
                 {
-                    _botLastKnownPos = other.transform.position;
-                    _botMemoryUntil = Time.unscaledTime + 3.2f;
+                    // Bot records ONLY this single sonar-hit snapshot (never live tracking!)
+                    _botMemoryPos = other.transform.position;
+                    _botMemoryUntil = Time.unscaledTime + 1.85f;
+                    _botReactionReadyTime = Time.unscaledTime + Random.Range(0.35f, 0.52f);
                 }
             }
         }
@@ -735,6 +838,7 @@ public class EchoPlayer : NetworkBehaviour
             aim = _serverAim.sqrMagnitude > 0.001f ? _serverAim : Vector2.right;
         aim.Normalize();
         _serverAim = aim;
+        SyncAimAngle.Value = Mathf.Atan2(aim.y, aim.x);
 
         if (BoltPrefab == null)
         {
@@ -743,8 +847,15 @@ public class EchoPlayer : NetworkBehaviour
         }
 
         Vector3 dir = new Vector3(aim.x, 0f, aim.y);
-        Vector3 spawnPos = transform.position + dir * 0.72f;
+        Vector3 spawnPos = transform.position + dir * 0.64f;
         spawnPos.y = EchoMode.BoltY;
+
+        // Prevent shooting straight through a cover pillar when pressed against it!
+        if (EchoArena.HitsWallOrPillar(spawnPos, EchoMode.BoltRadius))
+        {
+            RpcMuzzleBlocked(spawnPos, Side.Value);
+            return;
+        }
 
         NetworkObject nob = Instantiate(BoltPrefab, spawnPos, Quaternion.identity);
         ServerManager.Spawn(nob);
@@ -752,6 +863,17 @@ public class EchoPlayer : NetworkBehaviour
         if (bolt != null) bolt.ServerInit(Side.Value, OwnerId, dir);
 
         RpcRevealEcho(SelfRevealFire, transform.position, Side.Value, false);
+        // Firing exposes your muzzle flash briefly to nearby bots too (static snapshot only!)
+        if (!IsBot.Value)
+            NotifyBotsOfSensoryPing(transform.position, Side.Value, 1.35f, 0.75f);
+    }
+
+    [ObserversRpc]
+    private void RpcMuzzleBlocked(Vector3 pos, int side)
+    {
+        Color c = EchoMode.ColorForSide(side);
+        EchoVfx.SpawnSparkBurst(pos, c, 8, 5.0f, 0.09f);
+        EchoAudio.PlayWallSpark();
     }
 
     [ServerRpc]
@@ -794,11 +916,11 @@ public class EchoPlayer : NetworkBehaviour
     {
         _revealedUntil = Mathf.Max(_revealedUntil, Time.time + duration);
         Color targetCol = EchoMode.ColorForSide(Side.Value);
-        EchoSonarRing.Spawn(pos, targetCol, 0.25f, 2.0f, 0.5f, false);
+        EchoSonarRing.Spawn(pos, targetCol, 0.25f, 1.9f, 0.48f, false);
         if (spawnBeacon)
         {
-            EchoVfx.SpawnEchoLockBeacon(pos, targetCol, Mathf.Min(1.7f, duration));
-            if (!IsOwner) EchoAudio.PlayEchoLock();
+            EchoVfx.SpawnEchoLockBeacon(pos, targetCol, Mathf.Min(1.6f, duration));
+            if (!IsOwner || IsBot.Value) EchoAudio.PlayEchoLock();
         }
     }
 }

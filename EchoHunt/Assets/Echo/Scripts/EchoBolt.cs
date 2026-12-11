@@ -102,7 +102,8 @@ public class EchoBolt : NetworkBehaviour
                 EchoPlayer p = EchoPlayer.All[i];
                 if (p == null || !p.IsServerInitialized) continue;
                 if (p.Side.Value < 0 || p.Side.Value >= 2) continue;
-                if (p.OwnerId == _shooterOwnerId || p.Side.Value == ShooterSide.Value) continue;
+                if (p.Side.Value == ShooterSide.Value) continue;
+                if (p.IsInvulnerable) continue;
 
                 float dx = pos.x - p.transform.position.x;
                 float dz = pos.z - p.transform.position.z;
