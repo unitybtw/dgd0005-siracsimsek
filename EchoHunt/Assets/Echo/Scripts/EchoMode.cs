@@ -4,7 +4,7 @@ public static class EchoMode
 {
     // On the `dedicated` branch this is true; on the `listen` branch this is false.
     // Same game, same rules, same scene: only the network architecture mode changes.
-    public const bool DedicatedOnly = false;
+    public const bool DedicatedOnly = true;
 
     public const float ArenaHalfW = 10f;
     public const float ArenaHalfH = 7f;
