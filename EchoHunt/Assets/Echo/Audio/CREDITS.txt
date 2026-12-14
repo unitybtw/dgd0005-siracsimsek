@@ -1,0 +1,30 @@
+Echo (Sonar Hunt) — Audio Asset Credits
+=======================================
+
+All sound effects and ambient tracks in Assets/Echo/Audio/ are genuine,
+openly licensed recordings sourced from OpenGameArt.org (no AI-generated
+or procedural sine-wave synthesis):
+
+1. sonar_ping.wav
+   - Source: "Sonar Ping" by Spiceman
+   - URL: https://opengameart.org/content/sonar-ping
+   - License: CC0 1.0 Universal (Public Domain)
+
+2. wall_spark.wav
+   - Source: "60 CC0 Sci-Fi SFX" (sfx_07c.ogg) by rubberduck
+   - URL: https://opengameart.org/content/60-cc0-sci-fi-sfx
+   - License: CC0 1.0 Universal (Public Domain)
+
+3. hunter_tagged.wav
+   - Source: "Explosion" (explosion.wav) by TinyWorlds
+   - URL: https://opengameart.org/content/explosion-0
+   - License: CC0 1.0 Universal (Public Domain)
+
+4. pulse_fire.wav (Laser_09.wav),
+   echo_lock.wav (Menu_Select_01.wav),
+   round_win.wav (Jingle_Win_00.wav),
+   cheat_refused.wav (Alarm_Loop_00.wav),
+   ambient_hum.wav (Ambience_Space_00.wav)
+   - Source: "Sci-Fi Sound Effects Library" by Little Robot Sound Factory
+   - URL: https://opengameart.org/content/sci-fi-sound-effects-library
+   - License: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/)

@@ -5,6 +5,7 @@ using UnityEngine;
 public class EchoBolt : NetworkBehaviour
 {
     public readonly SyncVar<int> ShooterSide = new SyncVar<int>(-1);
+    public readonly SyncVar<float> SyncAngle = new SyncVar<float>(0f);
 
     private Vector3 _dir = Vector3.right;
     private int _shooterOwnerId = -1;
@@ -13,19 +14,27 @@ public class EchoBolt : NetworkBehaviour
 
     private TrailRenderer _trail;
     private Light _boltLight;
-    private Transform _core;
+    private GameObject _outerGo;
+    private GameObject _coreGo;
 
     private void Awake()
     {
         ShooterSide.OnChange += OnShooterSideChanged;
+        SyncAngle.OnChange += OnAngleChanged;
         _trail = GetComponent<TrailRenderer>();
         _boltLight = GetComponentInChildren<Light>(true);
-        _core = transform.Find("BoltCore");
+        foreach (var r in GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == _trail) continue;
+            if (r.name.Contains("Core")) _coreGo = r.gameObject;
+            else if (r.name.Contains("Outer") || r.name.Contains("Spear")) _outerGo = r.gameObject;
+        }
     }
 
     private void OnDestroy()
     {
         ShooterSide.OnChange -= OnShooterSideChanged;
+        SyncAngle.OnChange -= OnAngleChanged;
     }
 
     public void ServerInit(int shooterSide, int shooterOwnerId, Vector3 dir)
@@ -35,13 +44,16 @@ public class EchoBolt : NetworkBehaviour
         _shooterOwnerId = shooterOwnerId;
         dir.y = 0f;
         _dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.right;
+        SyncAngle.Value = Mathf.Atan2(_dir.z, _dir.x);
         _life = 1.6f;
+        ApplyRotation(SyncAngle.Value);
         ApplyVisual(shooterSide);
     }
 
     public override void OnStartClient()
     {
         base.OnStartClient();
+        ApplyRotation(SyncAngle.Value);
         ApplyVisual(ShooterSide.Value);
         EchoAudio.PlayPulseFire();
         // Only shake screen if local player fired this bolt or it spawned nearby (no off-screen stealth shake!)
@@ -54,12 +66,28 @@ public class EchoBolt : NetworkBehaviour
         ApplyVisual(next);
     }
 
+    private void OnAngleChanged(float prev, float next, bool asServer)
+    {
+        ApplyRotation(next);
+    }
+
+    private void ApplyRotation(float angle)
+    {
+        Vector3 d = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        if (d.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.LookRotation(d, Vector3.up);
+    }
+
     private void ApplyVisual(int side)
     {
         Color c = EchoMode.ColorForSide(side);
-        EchoArena.PaintHdr(gameObject, c, 2.8f);
-        if (_core != null)
-            EchoArena.PaintHdr(_core.gameObject, Color.white, 3.8f);
+        if (_outerGo != null)
+            EchoArena.PaintHdr(_outerGo, c, 2.8f);
+        else
+            EchoArena.PaintHdr(gameObject, c, 2.8f);
+
+        if (_coreGo != null)
+            EchoArena.PaintHdr(_coreGo, Color.white, 4.2f);
 
         if (_boltLight != null)
         {

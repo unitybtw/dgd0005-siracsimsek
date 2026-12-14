@@ -26,6 +26,10 @@ public static class EchoSetup
     private const string UnlitMatPath = "Assets/Echo/Materials/EchoUnlit.mat";
     private const string LitMatPath = "Assets/Echo/Materials/EchoLit.mat";
     private const string ParticleMatPath = "Assets/Echo/Materials/EchoParticle.mat";
+    private const string CyanModelPath = "Assets/Echo/Models/EchoHunter_Cyan.fbx";
+    private const string AmberModelPath = "Assets/Echo/Models/EchoHunter_Amber.fbx";
+    private const string BoltModelPath = "Assets/Echo/Models/EchoBolt.fbx";
+    private const string AudioDir = "Assets/Echo/Audio/";
 
     private static void SetBool(UnityEngine.Object target, string property, bool value)
     {
@@ -81,9 +85,41 @@ public static class EchoSetup
         return go;
     }
 
+    private static GameObject InstantiateModelUnder(string fbxPath, Transform parent, string name, Vector3 scale, Material lit, Material unlit)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+        if (prefab == null)
+            throw new InvalidOperationException($"Missing Blender FBX model at '{fbxPath}'.");
+        var inst = UnityEngine.Object.Instantiate(prefab);
+        inst.name = name;
+        inst.transform.SetParent(parent, false);
+        inst.transform.localPosition = Vector3.zero;
+        inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        inst.transform.localScale = scale;
+        foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+            UnityEngine.Object.DestroyImmediate(col);
+        foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+        {
+            string n = r.gameObject.name;
+            bool isGlow = n.Contains("Glow") || n.Contains("Visor") || n.Contains("Core") || n.Contains("RingSpinner") || n.Contains("Outer") || n.Contains("Spear");
+            r.sharedMaterial = isGlow ? unlit : lit;
+        }
+        return inst;
+    }
+
+    private static AudioClip LoadAudioClip(string filename)
+    {
+        string path = AudioDir + filename;
+        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        if (clip == null)
+            throw new InvalidOperationException($"Missing AudioClip asset at '{path}'.");
+        return clip;
+    }
+
     [MenuItem("EchoHunt/Build Scene and Prefabs")]
     public static void BuildSceneAndAssets()
     {
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         Directory.CreateDirectory("Assets/Echo/Scenes");
         Directory.CreateDirectory("Assets/Echo/Prefabs");
         Directory.CreateDirectory("Assets/Echo/Materials");
@@ -93,14 +129,9 @@ public static class EchoSetup
         var lit = EnsureMaterialAsset(LitMatPath, "Universal Render Pipeline/Lit", "Universal Render Pipeline/Simple Lit");
         var particle = EnsureMaterialAsset(ParticleMatPath, "Universal Render Pipeline/Particles/Unlit", "Sprites/Default");
 
-        // 1. AAA Plasma Bolt Prefab (HDR outer aura + white-hot core + HDR trail + dynamic point light)
-        var boltGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        boltGo.name = "EchoBolt";
-        boltGo.transform.localScale = Vector3.one * 0.42f;
-        boltGo.GetComponent<Renderer>().sharedMaterial = unlit;
-        UnityEngine.Object.DestroyImmediate(boltGo.GetComponent<Collider>());
-
-        AddVisualPart(boltGo.transform, "BoltCore", PrimitiveType.Sphere, Vector3.zero, Vector3.zero, Vector3.one * 0.56f, unlit);
+        // 1. Blender-sculpted Plasma Spearhead Bolt Prefab + HDR trail + dynamic point light
+        var boltGo = new GameObject("EchoBolt");
+        InstantiateModelUnder(BoltModelPath, boltGo.transform, "BoltModel", Vector3.one * 1.22f, lit, unlit);
 
         var boltLightGo = new GameObject("BoltLight");
         boltLightGo.transform.SetParent(boltGo.transform, false);
@@ -111,7 +142,7 @@ public static class EchoSetup
 
         var trail = boltGo.AddComponent<TrailRenderer>();
         trail.time = 0.24f;
-        trail.startWidth = 0.28f;
+        trail.startWidth = 0.26f;
         trail.endWidth = 0.01f;
         trail.sharedMaterial = particle;
 
@@ -122,31 +153,23 @@ public static class EchoSetup
         var boltPrefab = PrefabUtility.SaveAsPrefabAsset(boltGo, BoltPrefabPath).GetComponent<NetworkObject>();
         UnityEngine.Object.DestroyImmediate(boltGo);
 
-        // 2. AAA Stealth Hunter Drone Prefab (multi-part 3D chassis + HDR core + stealth wings + plasma emitter + spinning halo + dynamic light)
+        // 2. Blender-sculpted Dual Stealth Hunter Drone Prefab (Side 0: Cyan Interceptor, Side 1: Amber Vanguard Striker)
         var playerGo = new GameObject("EchoPlayer");
         var visualRoot = new GameObject("VisualRoot").transform;
         visualRoot.SetParent(playerGo.transform, false);
 
-        // Metallic body chassis
-        AddVisualPart(visualRoot, "Chassis", PrimitiveType.Cylinder, Vector3.zero, Vector3.zero, new Vector3(0.86f, 0.16f, 0.86f), lit);
-        // Glowing HDR core sphere
-        AddVisualPart(visualRoot, "CoreOrb", PrimitiveType.Sphere, new Vector3(0f, 0.14f, 0f), Vector3.zero, new Vector3(0.46f, 0.46f, 0.46f), unlit);
-        // Forward-swept twin stealth wings
-        AddVisualPart(visualRoot, "FinLeft", PrimitiveType.Cube, new Vector3(-0.34f, 0.04f, 0.12f), new Vector3(0f, 18f, -8f), new Vector3(0.24f, 0.10f, 0.68f), lit);
-        AddVisualPart(visualRoot, "FinRight", PrimitiveType.Cube, new Vector3(0.34f, 0.04f, 0.12f), new Vector3(0f, -18f, 8f), new Vector3(0.24f, 0.10f, 0.68f), lit);
-        // Glowing forward pulse barrel
-        AddVisualPart(visualRoot, "AimNose", PrimitiveType.Cube, new Vector3(0f, 0.08f, 0.48f), Vector3.zero, new Vector3(0.16f, 0.12f, 0.42f), unlit);
-        // Rotating holographic energy stabilizer bar
-        AddVisualPart(visualRoot, "RingSpinner", PrimitiveType.Cube, new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(1.12f, 0.04f, 0.10f), unlit);
+        InstantiateModelUnder(CyanModelPath, visualRoot, "VisualCyan", Vector3.one * 1.12f, lit, unlit);
+        var amberInst = InstantiateModelUnder(AmberModelPath, visualRoot, "VisualAmber", Vector3.one * 1.12f, lit, unlit);
+        amberInst.SetActive(false);
 
         // Dynamic headlamp/core point light (auto-disabled when enemy is cloaked)
         var hunterLightGo = new GameObject("HunterLight");
         hunterLightGo.transform.SetParent(visualRoot, false);
-        hunterLightGo.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+        hunterLightGo.transform.localPosition = new Vector3(0f, 0.50f, 0f);
         var hunterLight = hunterLightGo.AddComponent<Light>();
         hunterLight.type = LightType.Point;
         hunterLight.range = 4.8f;
-        hunterLight.intensity = 2.2f;
+        hunterLight.intensity = 2.3f;
 
         playerGo.AddComponent<NetworkObject>();
         ConfigureNetworkTransform(playerGo, false);
@@ -173,7 +196,16 @@ public static class EchoSetup
         camGo.AddComponent<EchoCameraRig>();
 
         new GameObject("EchoArena").AddComponent<EchoArena>();
-        new GameObject("EchoAudio").AddComponent<EchoAudio>();
+        var audioComp = new GameObject("EchoAudio").AddComponent<EchoAudio>();
+        audioComp.SonarPing = LoadAudioClip("sonar_ping.wav");
+        audioComp.EchoLock = LoadAudioClip("echo_lock.wav");
+        audioComp.PulseFire = LoadAudioClip("pulse_fire.wav");
+        audioComp.WallSpark = LoadAudioClip("wall_spark.wav");
+        audioComp.HunterTagged = LoadAudioClip("hunter_tagged.wav");
+        audioComp.RoundWin = LoadAudioClip("round_win.wav");
+        audioComp.CheatRefused = LoadAudioClip("cheat_refused.wav");
+        audioComp.AmbientHum = LoadAudioClip("ambient_hum.wav");
+        EditorUtility.SetDirty(audioComp);
 
         var stateGo = new GameObject("EchoGameState");
         stateGo.AddComponent<NetworkObject>();

@@ -36,13 +36,15 @@ public class EchoPlayer : NetworkBehaviour
     private Light _hunterLight;
     private LineRenderer _laserSight;
     private Transform _visualRoot;
-    private Transform _ringSpinner;
-    private GameObject _chassisGo;
-    private GameObject _coreGo;
-    private GameObject _aimNoseGo;
-    private GameObject _finLeftGo;
-    private GameObject _finRightGo;
-    private GameObject _ringGo;
+    private GameObject _visualCyan;
+    private GameObject _visualAmber;
+    private Transform _cyanRingSpinner;
+    private Transform _amberRingSpinner;
+    private readonly List<GameObject> _armorDarkParts = new List<GameObject>();
+    private readonly List<GameObject> _armorTrimParts = new List<GameObject>();
+    private readonly List<GameObject> _glowCoreParts = new List<GameObject>();
+    private readonly List<GameObject> _glowAccentParts = new List<GameObject>();
+    private readonly List<GameObject> _ringParts = new List<GameObject>();
 
     private Vector2 _localMove;
     private Vector2 _localAim = Vector2.right;
@@ -154,15 +156,42 @@ public class EchoPlayer : NetworkBehaviour
         _visualRoot = transform.Find("VisualRoot");
         if (_visualRoot != null)
         {
-            _chassisGo = _visualRoot.Find("Chassis")?.gameObject;
-            _coreGo = _visualRoot.Find("CoreOrb")?.gameObject;
-            _aimNoseGo = _visualRoot.Find("AimNose")?.gameObject;
-            _finLeftGo = _visualRoot.Find("FinLeft")?.gameObject;
-            _finRightGo = _visualRoot.Find("FinRight")?.gameObject;
-            _ringSpinner = _visualRoot.Find("RingSpinner");
-            _ringGo = _ringSpinner != null ? _ringSpinner.gameObject : null;
+            _visualCyan = _visualRoot.Find("VisualCyan")?.gameObject;
+            _visualAmber = _visualRoot.Find("VisualAmber")?.gameObject;
+            CatalogModelParts(_visualCyan, ref _cyanRingSpinner);
+            CatalogModelParts(_visualAmber, ref _amberRingSpinner);
         }
         Side.OnChange += OnSideChanged;
+    }
+
+    private void CatalogModelParts(GameObject modelRoot, ref Transform ringSpinner)
+    {
+        if (modelRoot == null) return;
+        foreach (var r in modelRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            string n = r.gameObject.name;
+            if (n.Contains("RingSpinner"))
+            {
+                ringSpinner = r.transform;
+                _ringParts.Add(r.gameObject);
+            }
+            else if (n.Contains("CoreOrb") || n.Contains("Visor") || n.Contains("MuzzleGlow"))
+            {
+                _glowCoreParts.Add(r.gameObject);
+            }
+            else if (n.Contains("Glow"))
+            {
+                _glowAccentParts.Add(r.gameObject);
+            }
+            else if (n.Contains("Spine") || n.Contains("Wing") || n.Contains("Fin") || n.Contains("Barrel") || n.Contains("Cannon"))
+            {
+                _armorTrimParts.Add(r.gameObject);
+            }
+            else
+            {
+                _armorDarkParts.Add(r.gameObject);
+            }
+        }
     }
 
     public override void OnStartServer()
@@ -314,29 +343,37 @@ public class EchoPlayer : NetworkBehaviour
 
     private void ApplySideVisual(int side, bool pingedBoost)
     {
+        if (_visualCyan != null) _visualCyan.SetActive(side == 0);
+        if (_visualAmber != null) _visualAmber.SetActive(side == 1);
+
         Color c = EchoMode.ColorForSide(side);
         bool shielded = SyncInvuln.Value;
-        float pulse = shielded ? (2.6f + 0.9f * Mathf.Abs(Mathf.Sin(Time.time * 18f)))
-            : pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.0f;
+        float pulse = shielded ? (2.15f + 0.65f * Mathf.Abs(Mathf.Sin(Time.time * 18f)))
+            : pingedBoost ? (1.95f + 0.55f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 1.55f;
 
-        if (_chassisGo != null)
-            EchoArena.PaintLit(_chassisGo, shielded ? new Color(0.25f, 0.32f, 0.42f) : new Color(0.08f, 0.11f, 0.16f), 0.72f, 0.78f);
-        if (_finLeftGo != null)
-            EchoArena.PaintLit(_finLeftGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
-        if (_finRightGo != null)
-            EchoArena.PaintLit(_finRightGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
-        if (_coreGo != null)
-            EchoArena.PaintHdr(_coreGo, Color.Lerp(c, Color.white, shielded ? 0.65f : pingedBoost ? 0.45f : 0.22f), pulse);
-        if (_aimNoseGo != null)
-            EchoArena.PaintHdr(_aimNoseGo, Color.Lerp(c, Color.white, 0.4f), pulse * 1.15f);
-        if (_ringGo != null)
-            EchoArena.PaintHdr(_ringGo, shielded ? Color.white : c, shielded ? 3.4f : pingedBoost ? 3.2f : 1.75f);
+        Color hullCol = shielded ? new Color(0.32f, 0.40f, 0.54f) : new Color(0.14f, 0.19f, 0.28f);
+        Color trimCol = Color.Lerp(new Color(0.24f, 0.32f, 0.44f), c, shielded ? 0.30f : 0.34f);
+        Color coreCol = Color.Lerp(c, Color.white, shielded ? 0.58f : pingedBoost ? 0.32f : 0.18f);
+        Color accentCol = Color.Lerp(c, Color.white, shielded ? 0.45f : 0.08f);
+        Color ringCol = shielded ? Color.white : c;
+        float ringIntensity = shielded ? 2.4f : pingedBoost ? 2.1f : 1.35f;
+
+        for (int i = 0; i < _armorDarkParts.Count; i++)
+            if (_armorDarkParts[i].activeInHierarchy) EchoArena.PaintLit(_armorDarkParts[i], hullCol, 0.72f, 0.78f);
+        for (int i = 0; i < _armorTrimParts.Count; i++)
+            if (_armorTrimParts[i].activeInHierarchy) EchoArena.PaintLit(_armorTrimParts[i], trimCol, 0.68f, 0.82f);
+        for (int i = 0; i < _glowCoreParts.Count; i++)
+            if (_glowCoreParts[i].activeInHierarchy) EchoArena.PaintHdr(_glowCoreParts[i], coreCol, pulse * 1.10f);
+        for (int i = 0; i < _glowAccentParts.Count; i++)
+            if (_glowAccentParts[i].activeInHierarchy) EchoArena.PaintHdr(_glowAccentParts[i], accentCol, pulse * 0.80f);
+        for (int i = 0; i < _ringParts.Count; i++)
+            if (_ringParts[i].activeInHierarchy) EchoArena.PaintHdr(_ringParts[i], ringCol, ringIntensity);
 
         if (_hunterLight != null)
         {
             _hunterLight.color = c;
-            _hunterLight.range = pingedBoost ? 6.2f : 4.6f;
-            _hunterLight.intensity = pingedBoost ? 3.6f : 2.1f;
+            _hunterLight.range = pingedBoost ? 6.0f : 4.6f;
+            _hunterLight.intensity = pingedBoost ? 3.0f : 2.0f;
         }
     }
 
@@ -450,8 +487,9 @@ public class EchoPlayer : NetworkBehaviour
                 Vector3 back = -_visualRoot.forward * _recoil;
                 _visualRoot.localPosition = new Vector3(back.x, bob, back.z);
             }
-            if (_ringSpinner != null)
-                _ringSpinner.Rotate(0f, 130f * Time.deltaTime, 0f, Space.Self);
+            Transform activeRing = Side.Value == 0 ? _cyanRingSpinner : (Side.Value == 1 ? _amberRingSpinner : null);
+            if (activeRing != null)
+                activeRing.Rotate(0f, 130f * Time.deltaTime, 0f, Space.Self);
 
             // Sync remote player & bot facing direction cleanly from authoritative SyncAimAngle!
             if (!IsOwner || IsBot.Value)
