@@ -1,9 +1,9 @@
 # DGD0005 Multiplayer Programming — Final Project Report
 
 **Team Members & Student Numbers:**
-1. Siraç Şimşek — `[STUDENT_ID_1]`
-2. `[TEAM_MEMBER_2_NAME]` — `[STUDENT_ID_2]`
-3. `[TEAM_MEMBER_3_NAME]` — `[STUDENT_ID_3]`
+1. Can Mutluşahinoğlu — `2400004837`
+2. Ahmed Hakan Şahin — `2400004772`
+3. Siraç Göktuğ Şimşek — `2500005416`
 
 **Course:** DGD0005 Multiplayer Programming · Instructor: Şeyma Nur Tahmaz Işık  
 **Game Title:** Echo (Sonar Hunt)  
@@ -57,6 +57,6 @@ Per Section 7 of the Final Project instructions, we transparently list the AI to
 
 | AI Tool | How It Was Used |
 | :--- | :--- |
-| **Google Antigravity (Gemini)** | Helped brainstorm the original *Echo (Sonar Hunt)* stealth/sonar game concept; generated initial C# scripts (`EchoArena`, `EchoPlayer`, `EchoBolt`, `EchoGameState`, `EchoHud`, `EchoRelayLink`, `EchoSetup`); built local automated multi-process QA verification scripts; drafted `README.md`, `VIDEO_SCRIPTS.md`, and this report structure. |
+| **Google Antigravity (Gemini) + Blender MCP** | Helped brainstorm the original *Echo (Sonar Hunt)* stealth/sonar concept; generated initial C# scripts (`EchoArena`, `EchoPlayer`, `EchoBolt`, `EchoGameState`, `EchoHud`, `EchoRelayLink`, `EchoVfx`, `EchoSetup`); sculpted custom 3D hunter/bolt FBX models via Blender MCP; built automated multi-process QA verification scripts; drafted `README.md`, `VIDEO_SCRIPTS.md`, and this report structure. All in-game SFX/ambient clips are real open-licensed recordings from OpenGameArt (`CC0` / `CC-BY 3.0`, credited in `EchoHunt/Assets/Echo/Audio/CREDITS.txt`). |
 
 All team members reviewed the FishNet `NetworkObject` / `NetworkBehaviour` / `SyncVar` / `ServerRpc` / `ObserversRpc` / `TargetRpc` / `UnityTransport` / `LatencySimulator` code and can explain every part of the architecture during the in-room hand-in.

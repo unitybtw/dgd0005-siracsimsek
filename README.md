@@ -1,6 +1,11 @@
 # Echo (Sonar Hunt) — DGD0005 Multiplayer Programming Final Project
 
-**Echo (Sonar Hunt)** is an original top-down 3D dark-arena stealth duel built in **Unity 6000.3.2f1** with **FishNet 4.7.3R** (`UnityTransport` + Unity Relay), featuring **URP HDR Bloom, ACES Filmic Tonemapping, 4× MSAA, dynamic real-time neon point lighting, multi-part 3D stealth hunter drones, holographic target-lock beacons, procedural sci-fi audio synthesis, and an esports broadcast HUD**.
+**Team Members & Student Numbers:**
+- **Can Mutluşahinoğlu** — `2400004837`
+- **Ahmed Hakan Şahin** — `2400004772`
+- **Siraç Göktuğ Şimşek** — `2500005416`
+
+**Echo (Sonar Hunt)** is an original top-down 3D dark-arena stealth duel built in **Unity 6000.3.2f1** with **FishNet 4.7.3R** (`UnityTransport` + Unity Relay), featuring **Blender-sculpted dual 3D stealth hunter models (`EchoHunter_Cyan` Interceptor & `EchoHunter_Amber` Vanguard Striker), URP HDR Bloom + ACES Filmic Tonemapping, Swiss hydrographic tactical UI (`Chakra Petch` + `JetBrains Mono`) with a live 3D main-menu diorama, snapping aerospace target-lock reticles, acoustic decloak/materialization VFX, fair server-authoritative Stealth AI Bot, and real open-licensed CC0 / CC-BY 3.0 sci-fi audio**.
 
 Two hunters stalk each other in pitch darkness around six cover pillars. You can always see yourself, while your opponent stays invisible until revealed by a **Sonar Pulse (`Space`)** or their own gunfire. Emit sonar to light up nearby cover and expose your rival for 2.4 seconds—knowing the wave also reveals your own position for 1.1 seconds—then fire a server-simulated **Pulse Shot (`Left Click` or `F`)**. **First hunter to 3 hits wins the round** (auto-resets after 3 seconds).
 
