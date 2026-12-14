@@ -157,6 +157,14 @@ The standalone build was verified locally across automated multi-process runs co
 
 ---
 
+## Submission Videos (Two Separate Computers)
+
+- **Part A — Dedicated Server (`dedicated` branch, 3m 39s):** https://youtu.be/axf1KefpbRU
+- **Part B — Listen Server + Unity Relay Bonus (`listen` branch, 3m 55s):** https://youtu.be/zlAR84-lS7M
+- **Showcase Trailer (1m 00s, no technical explanation):** https://youtu.be/mPnmla6Q6OQ
+
+---
+
 ## Project Documents
 
 - **[REPORT.md](REPORT.md)** — Team members & student IDs, submission links, AI tools disclosure, and the 1-page (~420-word) **Part C: Peer-to-Peer Echo (Sonar Hunt)** architectural design (exported to PDF for CATS submission).
