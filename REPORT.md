@@ -14,11 +14,9 @@
 ## Submission Links
 
 - **GitHub Repository (`dedicated` & `listen` branches):** https://github.com/unitybtw/dgd0005-siracsimsek
-- **Video 1 — Part A (Dedicated Server, 3–5 min, 2 PCs side-by-side):** `[PASTE_PUBLIC_PART_A_VIDEO_LINK]`
-- **Video 2 — Part B (Listen Server + Unity Relay Bonus, 3–5 min, 2 PCs side-by-side):** `[PASTE_PUBLIC_PART_B_VIDEO_LINK]`
-- **Video 3 — Showcase Trailer (1 min, no technical explanation):** `[PASTE_PUBLIC_SHOWCASE_TRAILER_LINK]`
-
-*(Before uploading to CATS, verify all three video links open in an incognito/logged-out browser window.)*
+- **Video 1 — Part A (Dedicated Server, 3m 39s, 2 PCs side-by-side):** https://youtu.be/axf1KefpbRU
+- **Video 2 — Part B (Listen Server + Unity Relay Bonus, 3m 55s, 2 PCs side-by-side):** https://youtu.be/zlAR84-lS7M
+- **Video 3 — Showcase Trailer (1m 00s, no technical explanation):** https://youtu.be/mPnmla6Q6OQ
 
 ---
 
