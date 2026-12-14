@@ -28,12 +28,19 @@ public class EchoGameState : NetworkBehaviour
     public override void OnStartServer()
     {
         base.OnStartServer();
+        if (_resetRoutine != null) { StopCoroutine(_resetRoutine); _resetRoutine = null; }
         Score0.Value = 0;
         Score1.Value = 0;
         RoundNumber.Value = 1;
         WinnerSide.Value = -1;
         Feed.Clear();
         Announce("Echo Arena online; waiting for hunters");
+    }
+
+    public override void OnStopServer()
+    {
+        if (_resetRoutine != null) { StopCoroutine(_resetRoutine); _resetRoutine = null; }
+        base.OnStopServer();
     }
 
     private void OnDestroy()

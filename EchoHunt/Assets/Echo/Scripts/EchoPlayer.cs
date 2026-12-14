@@ -19,6 +19,7 @@ public class EchoPlayer : NetworkBehaviour
     public readonly SyncVar<int> RejectedCheats = new SyncVar<int>(0);
     public readonly SyncVar<bool> IsBot = new SyncVar<bool>(false);
     public readonly SyncVar<float> SyncAimAngle = new SyncVar<float>(0f);
+    public readonly SyncVar<bool> SyncInvuln = new SyncVar<bool>(false);
 
     public const float MoveSpeed = 6.5f;
     public const float SonarRange = 9.0f;
@@ -27,7 +28,8 @@ public class EchoPlayer : NetworkBehaviour
     public const float RevealDuration = 2.2f;
     public const float SelfRevealSonar = 1.05f;
     public const float SelfRevealFire = 0.80f;
-    public const float SpawnInvulnDuration = 1.25f;
+    public const float SpawnInvulnDuration = 0.95f;
+    public const float BotHearingRange = 10.5f;
 
     private NetworkTransform _nt;
     private Renderer[] _renderers;
@@ -122,7 +124,7 @@ public class EchoPlayer : NetworkBehaviour
         }
     }
 
-    // Notify any active AI bot of a single point-in-time sensory event (sonar hit or nearby gunfire/ping).
+    // Notify any active AI bot WITHIN realistic hearing range of a single point-in-time sensory event.
     // The bot remembers ONLY that static snapshot — it NEVER tracks live movement through darkness!
     public static void NotifyBotsOfSensoryPing(Vector3 worldPos, int sourceSide, float memorySeconds, float inaccuracyRadius)
     {
@@ -133,12 +135,14 @@ public class EchoPlayer : NetworkBehaviour
             if (bot == null || !bot.IsServerInitialized || !bot.IsBot.Value) continue;
             if (bot.Side.Value == sourceSide || bot.Side.Value >= 2) continue;
 
+            float dist = Vector2.Distance(new Vector2(worldPos.x, worldPos.z), new Vector2(bot.transform.position.x, bot.transform.position.z));
+            if (dist > BotHearingRange) continue;
+
             Vector2 jitter = Random.insideUnitCircle * inaccuracyRadius;
             bot._botMemoryPos = new Vector3(worldPos.x + jitter.x, EchoMode.PlayerY, worldPos.z + jitter.y);
             bot._botMemoryUntil = now + memorySeconds;
-            // Realistic human reaction delay before bot can fire at a newly detected ping
             if (now >= bot._botReactionReadyTime)
-                bot._botReactionReadyTime = now + Random.Range(0.38f, 0.58f);
+                bot._botReactionReadyTime = now + Random.Range(0.40f, 0.60f);
         }
     }
 
@@ -278,6 +282,9 @@ public class EchoPlayer : NetworkBehaviour
         SyncAimAngle.Value = Mathf.Atan2(_serverAim.y, _serverAim.x);
         transform.position = EchoMode.SpawnForSide(Side.Value);
         _invulnUntil = Time.unscaledTime + SpawnInvulnDuration;
+        SyncInvuln.Value = true;
+        _lastSonarClientTime = -10f;
+        _lastFireClientTime = -10f;
 
         // Clear bot memory on any respawn so bot never spawn-camps or remembers pre-death position!
         for (int i = 0; i < All.Count; i++)
@@ -300,26 +307,30 @@ public class EchoPlayer : NetworkBehaviour
 
     private void OnSideChanged(int prev, int next, bool asServer)
     {
+        if (IsOwner && !IsBot.Value && (next == 0 || next == 1))
+            _localAim = next == 1 ? Vector2.left : Vector2.right;
         ApplySideVisual(next, false);
     }
 
     private void ApplySideVisual(int side, bool pingedBoost)
     {
         Color c = EchoMode.ColorForSide(side);
-        float pulse = pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.0f;
+        bool shielded = SyncInvuln.Value;
+        float pulse = shielded ? (2.6f + 0.9f * Mathf.Abs(Mathf.Sin(Time.time * 18f)))
+            : pingedBoost ? (2.8f + 1.2f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 2.0f;
 
         if (_chassisGo != null)
-            EchoArena.PaintLit(_chassisGo, new Color(0.08f, 0.11f, 0.16f), 0.72f, 0.78f);
+            EchoArena.PaintLit(_chassisGo, shielded ? new Color(0.25f, 0.32f, 0.42f) : new Color(0.08f, 0.11f, 0.16f), 0.72f, 0.78f);
         if (_finLeftGo != null)
             EchoArena.PaintLit(_finLeftGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
         if (_finRightGo != null)
             EchoArena.PaintLit(_finRightGo, Color.Lerp(new Color(0.08f, 0.11f, 0.16f), c, 0.35f), 0.65f, 0.75f);
         if (_coreGo != null)
-            EchoArena.PaintHdr(_coreGo, Color.Lerp(c, Color.white, pingedBoost ? 0.45f : 0.22f), pulse);
+            EchoArena.PaintHdr(_coreGo, Color.Lerp(c, Color.white, shielded ? 0.65f : pingedBoost ? 0.45f : 0.22f), pulse);
         if (_aimNoseGo != null)
             EchoArena.PaintHdr(_aimNoseGo, Color.Lerp(c, Color.white, 0.4f), pulse * 1.15f);
         if (_ringGo != null)
-            EchoArena.PaintHdr(_ringGo, c, pingedBoost ? 3.2f : 1.75f);
+            EchoArena.PaintHdr(_ringGo, shielded ? Color.white : c, shielded ? 3.4f : pingedBoost ? 3.2f : 1.75f);
 
         if (_hunterLight != null)
         {
@@ -364,24 +375,32 @@ public class EchoPlayer : NetworkBehaviour
     private void UpdateLaserSight()
     {
         if (_laserSight == null) return;
-        bool active = Side.Value >= 0 && Side.Value < 2 && !EchoHud.BlocksGameplayInput;
+        bool roundOver = EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0;
+        bool active = Side.Value >= 0 && Side.Value < 2 && !EchoHud.BlocksGameplayInput && !roundOver;
         _laserSight.enabled = active;
         if (!active) return;
 
         Vector3 dir = new Vector3(_localAim.x, 0f, _localAim.y).normalized;
-        Vector3 start = new Vector3(transform.position.x, EchoMode.BoltY, transform.position.z) + dir * 0.58f;
+        Vector3 start = new Vector3(transform.position.x, EchoMode.BoltY, transform.position.z) + dir * 0.64f;
         float maxLen = 3.2f;
         Vector3 end = start + dir * maxLen;
 
-        // Clip short tactical laser sight cleanly against pillars/walls
-        const int steps = 16;
-        for (int i = 1; i <= steps; i++)
+        // Match exact EchoBolt collision radius (EchoMode.BoltRadius) so laser sight never lies about pillar clearance!
+        if (EchoArena.HitsWallOrPillar(start, EchoMode.BoltRadius))
         {
-            Vector3 probe = start + dir * (maxLen * (i / (float)steps));
-            if (EchoArena.HitsWallOrPillar(probe, 0.08f))
+            end = start;
+        }
+        else
+        {
+            const int steps = 20;
+            for (int i = 1; i <= steps; i++)
             {
-                end = probe;
-                break;
+                Vector3 probe = start + dir * (maxLen * (i / (float)steps));
+                if (EchoArena.HitsWallOrPillar(probe, EchoMode.BoltRadius))
+                {
+                    end = probe;
+                    break;
+                }
             }
         }
 
@@ -516,7 +535,7 @@ public class EchoPlayer : NetworkBehaviour
         switch (action)
         {
             case "Space":
-                // Do not spam server or reset UI cooldown if still cooling down!
+                if (EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0) return;
                 if (SonarCooldownRemaining > 0.04f) return;
                 if (MitigationEnabled)
                     EchoSonarRing.Spawn(transform.position, EchoMode.ColorForSide(Side.Value) * 0.45f, 0.35f, 3.0f, 0.25f, false);
@@ -526,7 +545,7 @@ public class EchoPlayer : NetworkBehaviour
 
             case "Fire":
             case "F":
-                // Do not spam server or reset UI cooldown if still cooling down!
+                if (EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0) return;
                 if (FireCooldownRemaining > 0.04f) return;
                 _recoil = 0.22f;
                 _lastFireClientTime = Time.unscaledTime;
@@ -590,19 +609,48 @@ public class EchoPlayer : NetworkBehaviour
     private void OnServerTick()
     {
         if (!IsServerInitialized || Side.Value >= 2) return;
+        bool invNow = Time.unscaledTime < _invulnUntil;
+        if (SyncInvuln.Value != invNow) SyncInvuln.Value = invNow;
+
         if (EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0) return;
 
         float dt = (float)TimeManager.TickDelta;
         if (IsBot.Value)
             StepBotAi(dt);
 
+        Vector3 next = transform.position;
         if (_serverMove.sqrMagnitude > 0.0001f)
+            next += new Vector3(_serverMove.x, 0f, _serverMove.y) * (MoveSpeed * dt);
+
+        // Hunter-vs-Hunter circle separation so players never clip through each other
+        float minPlayerDist = EchoMode.PlayerRadius * 2.0f;
+        for (int i = 0; i < All.Count; i++)
         {
-            Vector3 next = transform.position + new Vector3(_serverMove.x, 0f, _serverMove.y) * (MoveSpeed * dt);
-            next = EchoArena.ResolveCircleWallsAndPillars(next, EchoMode.PlayerRadius);
-            next.y = EchoMode.PlayerY;
-            transform.position = next;
+            EchoPlayer other = All[i];
+            if (other == null || other == this || !other.IsServerInitialized || other.Side.Value >= 2) continue;
+            float dx = next.x - other.transform.position.x;
+            float dz = next.z - other.transform.position.z;
+            float dSq = dx * dx + dz * dz;
+            if (dSq < minPlayerDist * minPlayerDist)
+            {
+                if (dSq > 0.0001f)
+                {
+                    float d = Mathf.Sqrt(dSq);
+                    float push = (minPlayerDist - d) * 0.5f;
+                    next.x += (dx / d) * push;
+                    next.z += (dz / d) * push;
+                }
+                else
+                {
+                    next.x += (Side.Value == 0 ? -0.25f : 0.25f);
+                }
+            }
         }
+
+        next = EchoArena.ResolveCircleWallsAndPillars(next, EchoMode.PlayerRadius);
+        next.y = EchoMode.PlayerY;
+        transform.position = next;
+
         if (_serverAim.sqrMagnitude > 0.001f)
             SyncAimAngle.Value = Mathf.Atan2(_serverAim.y, _serverAim.x);
         UpdateVisualOrientation(_serverAim, false);
@@ -833,6 +881,9 @@ public class EchoPlayer : NetworkBehaviour
     private void ServerExecuteFire(Vector2 aim)
     {
         _lastFireServerTime = Time.unscaledTime;
+        // Firing immediately drops spawn protection (no invincible shooting!)
+        _invulnUntil = 0f;
+        SyncInvuln.Value = false;
 
         if (!float.IsFinite(aim.x) || !float.IsFinite(aim.y) || aim.sqrMagnitude < 0.001f)
             aim = _serverAim.sqrMagnitude > 0.001f ? _serverAim : Vector2.right;
@@ -908,7 +959,9 @@ public class EchoPlayer : NetworkBehaviour
         _revealedUntil = Mathf.Max(_revealedUntil, Time.time + SelfRevealSonar);
         EchoSonarRing.Spawn(origin, EchoMode.ColorForSide(senderSide), 0.35f, SonarRange, 0.85f, true);
         EchoAudio.PlaySonarPing();
-        EchoCameraRig.Kick(0.18f, 0.12f);
+        // Only kick camera if this is our own sonar or we are close to the wave
+        bool close = Local == null || Local == this || Vector3.Distance(Local.transform.position, origin) < 7.5f;
+        if (close) EchoCameraRig.Kick(0.16f, 0.10f);
     }
 
     [ObserversRpc]

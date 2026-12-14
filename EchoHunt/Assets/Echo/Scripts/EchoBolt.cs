@@ -44,7 +44,9 @@ public class EchoBolt : NetworkBehaviour
         base.OnStartClient();
         ApplyVisual(ShooterSide.Value);
         EchoAudio.PlayPulseFire();
-        EchoCameraRig.Kick(0.14f, 0.08f);
+        // Only shake screen if local player fired this bolt or it spawned nearby (no off-screen stealth shake!)
+        bool localShot = EchoPlayer.Local != null && EchoPlayer.Local.Side.Value == ShooterSide.Value;
+        if (localShot) EchoCameraRig.Kick(0.11f, 0.06f);
     }
 
     private void OnShooterSideChanged(int prev, int next, bool asServer)
@@ -103,13 +105,18 @@ public class EchoBolt : NetworkBehaviour
                 if (p == null || !p.IsServerInitialized) continue;
                 if (p.Side.Value < 0 || p.Side.Value >= 2) continue;
                 if (p.Side.Value == ShooterSide.Value) continue;
-                if (p.IsInvulnerable) continue;
-
                 float dx = pos.x - p.transform.position.x;
                 float dz = pos.z - p.transform.position.z;
                 if (dx * dx + dz * dz <= hitDistSq)
                 {
                     transform.position = pos;
+                    if (p.IsInvulnerable)
+                    {
+                        // Visibly deflect bolt off spawn shield instead of passing through!
+                        RpcShieldDeflect(pos);
+                        Despawn();
+                        return;
+                    }
                     if (EchoGameState.Instance != null)
                         EchoGameState.Instance.RegisterHit(ShooterSide.Value, p.Side.Value, pos);
                     p.ServerRespawn();
@@ -132,6 +139,15 @@ public class EchoBolt : NetworkBehaviour
         EchoSonarRing.Spawn(pos, c, 0.12f, 1.5f, 0.28f, false);
         EchoVfx.SpawnSparkBurst(pos, c, 14, 6.8f, 0.11f);
         EchoAudio.PlayWallSpark();
-        EchoCameraRig.Kick(0.12f, 0.06f);
+        bool close = EchoPlayer.Local == null || Vector3.Distance(EchoPlayer.Local.transform.position, pos) < 7.0f;
+        if (close) EchoCameraRig.Kick(0.10f, 0.05f);
+    }
+
+    [ObserversRpc]
+    private void RpcShieldDeflect(Vector3 pos)
+    {
+        EchoSonarRing.Spawn(pos, Color.white, 0.18f, 1.7f, 0.30f, false);
+        EchoVfx.SpawnSparkBurst(pos, Color.white, 16, 7.5f, 0.12f);
+        EchoAudio.PlayWallSpark();
     }
 }

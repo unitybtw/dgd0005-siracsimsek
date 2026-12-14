@@ -43,7 +43,10 @@ public class EchoHud : MonoBehaviour
     private bool _relayBusy;
     private bool _wasClientConnected;
     private bool _userDisconnected;
+    private bool _connectingDirect;
     private bool _pauseOpen;
+    private Coroutine _botSpawnRoutine;
+    private Text _directStatusText;
 
     // Navigation state
     private int _mainTab = 0;       // 0=Play, 1=HowToPlay, 2=Settings
@@ -226,8 +229,10 @@ public class EchoHud : MonoBehaviour
         {
             _wasClientConnected = true;
             _userDisconnected = false;
+            _connectingDirect = false;
             HostLeftBanner = false;
             _pauseOpen = false;
+            if (_directStatusText != null) _directStatusText.text = string.Empty;
         }
         else if (args.ConnectionState == LocalConnectionState.Stopped)
         {
@@ -238,6 +243,12 @@ public class EchoHud : MonoBehaviour
                 EchoAudio.PlayCheatRefused();
                 Flash(EchoMode.DedicatedOnly ? "SERVER STOPPED — CONNECTION LOST" : "HOST LEFT — CONNECTION LOST");
             }
+            else if (_connectingDirect && !_wasClientConnected && !_userDisconnected)
+            {
+                if (_directStatusText != null) _directStatusText.text = "Connection failed — check IP, port, or firewall.";
+                EchoAudio.PlayCheatRefused();
+            }
+            _connectingDirect = false;
             _wasClientConnected = false;
         }
     }
@@ -310,11 +321,14 @@ public class EchoHud : MonoBehaviour
     public void StopAllConnections()
     {
         if (_manager == null) return;
+        if (_botSpawnRoutine != null) { StopCoroutine(_botSpawnRoutine); _botSpawnRoutine = null; }
         _userDisconnected = true;
+        _connectingDirect = false;
         _pauseOpen = false;
         HostLeftBanner = false;
         ActiveRelayCode = string.Empty;
         SetRelayStatus(string.Empty);
+        if (_directStatusText != null) _directStatusText.text = string.Empty;
         if (_manager.IsClientStarted) _manager.ClientManager.StopConnection();
         if (_manager.IsServerStarted) _manager.ServerManager.StopConnection(true);
     }
@@ -342,8 +356,9 @@ public class EchoHud : MonoBehaviour
     public void StartSoloVsBot()
     {
         if (_manager == null || EchoMode.DedicatedOnly) return;
+        if (_botSpawnRoutine != null) StopCoroutine(_botSpawnRoutine);
         StartDirectHost();
-        StartCoroutine(SpawnBotWhenHostReady());
+        _botSpawnRoutine = StartCoroutine(SpawnBotWhenHostReady());
     }
 
     private System.Collections.IEnumerator SpawnBotWhenHostReady()
@@ -377,9 +392,13 @@ public class EchoHud : MonoBehaviour
     {
         if (_manager == null) return;
         HostLeftBanner = false;
+        _userDisconnected = false;
+        _connectingDirect = true;
         string ip = _ipField != null ? _ipField.text.Trim() : "127.0.0.1";
         if (string.IsNullOrEmpty(ip)) ip = "127.0.0.1";
-        EchoBootstrap.ConfigureDirect(_manager, ip, ReadPort(), string.Empty);
+        ushort port = ReadPort();
+        if (_directStatusText != null) _directStatusText.text = $"Connecting to {ip}:{port}...";
+        EchoBootstrap.ConfigureDirect(_manager, ip, port, string.Empty);
         _manager.ClientManager.StartConnection();
     }
 
@@ -531,11 +550,13 @@ public class EchoHud : MonoBehaviour
 
             _relayCodeField = MakeInputField(_playOnlineView.transform, "RelayCodeField", "", "ENTER 6-LETTER CODE",
                 new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -252), new Vector2(-156, -200));
+            _relayCodeField.characterLimit = 8;
             _relayCodeField.onValueChanged.AddListener(v =>
             {
                 string up = (v ?? string.Empty).ToUpperInvariant();
                 if (up != v) _relayCodeField.text = up;
             });
+            _relayCodeField.onSubmit.AddListener(code => { if (!string.IsNullOrWhiteSpace(code)) JoinRelay(code); });
 
             _relayJoinBtn = MakeSecondaryButton(_playOnlineView.transform, "JOIN",
                 new Vector2(1, 1), new Vector2(1, 1), new Vector2(-142, -252), new Vector2(0, -200), () => JoinRelay(_relayCodeField.text));
@@ -553,6 +574,8 @@ public class EchoHud : MonoBehaviour
 
             MakeDivider(_playLanView.transform, "OR JOIN BY IP ADDRESS", -166);
             BuildIpPortJoinRow(_playLanView.transform, -200, "JOIN");
+            _directStatusText = MakeText(_playLanView.transform, "DirectStatus", "", 13, true, ColGold, TextAnchor.MiddleLeft,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -296), new Vector2(0, -262));
 
             // Sub-view 2: SOLO VS AI STEALTH BOT
             _playBotView = MakeRect("BotView", panel.transform, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -68));
@@ -582,9 +605,16 @@ public class EchoHud : MonoBehaviour
                 new Vector2(0, 1), new Vector2(0.7f, 1), new Vector2(0, -196), new Vector2(-12, -144));
             _portField = MakeInputField(panel.transform, "PortField", "7770", "7770",
                 new Vector2(0.7f, 1), new Vector2(1, 1), new Vector2(0, -196), new Vector2(0, -144));
+            _portField.contentType = InputField.ContentType.IntegerNumber;
+            _portField.characterLimit = 5;
+            _ipField.onSubmit.AddListener(_ => JoinDirectIp());
+            _portField.onSubmit.AddListener(_ => JoinDirectIp());
 
             MakePrimaryButton(panel.transform, "CONNECT TO SERVER", ColCyan, ColObsidian,
                 new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -280), new Vector2(0, -220), JoinDirectIp);
+
+            _directStatusText = MakeText(panel.transform, "DirectStatus", "", 13, true, ColGold, TextAnchor.MiddleLeft,
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -322), new Vector2(0, -290));
 
             MakeText(panel.transform, "Tip", "Server CLI:  ./EchoHunt -batchmode -nographics -echoServer", 13, false, ColTextMuted, TextAnchor.MiddleLeft,
                 new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 6), new Vector2(0, 34));
@@ -599,6 +629,10 @@ public class EchoHud : MonoBehaviour
             new Vector2(0, 1), new Vector2(0.56f, 1), new Vector2(0, topY - 52), new Vector2(-8, topY));
         _portField = MakeInputField(parent, "PortField", "7770", "7770",
             new Vector2(0.56f, 1), new Vector2(0.76f, 1), new Vector2(0, topY - 52), new Vector2(-8, topY));
+        _portField.contentType = InputField.ContentType.IntegerNumber;
+        _portField.characterLimit = 5;
+        _ipField.onSubmit.AddListener(_ => JoinDirectIp());
+        _portField.onSubmit.AddListener(_ => JoinDirectIp());
         MakeSecondaryButton(parent, btnLabel,
             new Vector2(0.76f, 1), new Vector2(1f, 1), new Vector2(0, topY - 52), new Vector2(0, topY), JoinDirectIp);
     }
