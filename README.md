@@ -102,7 +102,7 @@ On the `listen` branch (`EchoMode.DedicatedOnly = false`), there is **no separat
 | **`W A S D` / Arrow Keys** | Move hunter (30 Hz client input RPC → server-authoritative movement, hunter separation & pillar collision) |
 | **`Mouse`** | Aim directional plasma rail emitter (with pillar-aware local laser sight) |
 | **`Space`** | **Sonar Pulse** — expanding wave lights up pillars and reveals opponents within `9.0 u` for `2.2 s` (`2.0 s` server cooldown; exposes sender for `1.05 s`) |
-| **`Left Click` or `F`** | **Pulse Shot** — server-simulated plasma bolt (`0.6 s` server cooldown; exposes shooter for `0.80 s`; hit = `+1` score & victim respawn with `0.95 s` shield; first to `3` wins round) |
+| **`Left Click` or `F`** | **Pulse Shot** — server-simulated plasma bolt (`0.6 s` server cooldown; exposes shooter for `0.80 s`; hit = `+1` score & victim stealth-respawns on a safe anti-camp flank with a `2.0 s` bolt-deflecting shield; first to `3` wins round) |
 | **`ESC` (or top-right `ESC` chip)** | Opens the **Tactical Pause Blade** (`RESUME MATCH`, Relay `COPY`, `01 NETCODE & AUTHORITY LAB`, `02 AUDIO`, `END HOST SESSION` / `DISCONNECT`, `QUIT`) |
 | **`C` (or `[C] 12X FIRE SPAM`)** | Sends 12 fire RPCs + sonar in one frame → Server rejects excess (`FIRE RATE REFUSED`) |
 | **`X` (or `[X] 50X SPEED HACK`)** | Sends illegal velocity `(50, 0)` → Server clamps to `1.0` (`SPEED HACK CLAMPED`) |

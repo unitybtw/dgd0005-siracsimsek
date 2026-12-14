@@ -1142,11 +1142,13 @@ public class EchoHud : MonoBehaviour
 
         if (_stealthLabel != null && _stealthBar != null)
         {
-            bool exposed = lp != null && lp.Side.Value < 2 && lp.IsRevealedNow;
-            string stealth = (lp != null && lp.Side.Value >= 2) ? "SPECTATING" : (exposed ? "EXPOSED" : "CLOAKED");
-            Color stCol = (lp != null && lp.Side.Value >= 2) ? ColSlate : (exposed ? ColOrange : ColTeal);
+            bool isSpec = lp != null && lp.Side.Value >= 2;
+            bool shielded = lp != null && !isSpec && lp.SyncInvuln.Value;
+            bool exposed = lp != null && !isSpec && lp.IsRevealedNow;
+            string stealth = isSpec ? "SPECTATING" : (shielded ? "SHIELDED" : (exposed ? "EXPOSED" : "CLOAKED"));
+            Color stCol = isSpec ? ColSlate : (shielded ? ColAlabaster : (exposed ? ColOrange : ColTeal));
             _stealthBar.color = stCol;
-            _stealthLabel.color = exposed ? ColOrange : ColSlate;
+            _stealthLabel.color = shielded ? ColAlabaster : (exposed ? ColOrange : ColSlate);
             _stealthLabel.text = $"{stealth}  ·  {EchoPlayer.All.Count} HUNTERS";
         }
 

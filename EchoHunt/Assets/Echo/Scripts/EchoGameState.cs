@@ -92,7 +92,7 @@ public class EchoGameState : NetworkBehaviour
         foreach (var p in EchoPlayer.All)
         {
             if (p != null && p.IsServerInitialized && p.Side.Value < 2)
-                p.ServerRespawn();
+                p.ServerRespawn(forceSend: true, isInitialSpawn: true);
         }
         Announce($"Round {RoundNumber.Value} started!");
         RpcMatchBanner($"ROUND {RoundNumber.Value} — HUNT!", Vector3.zero, -1, false);

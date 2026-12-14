@@ -25,6 +25,19 @@ public static class EchoMode
         new Vector4( 0.0f, -3.2f, 1.35f, 0.55f),
     };
 
+    // 8 tactical respawn positions spread across flanks and corners (prevents spawn-camping!)
+    public static readonly Vector3[] RespawnPoints =
+    {
+        new Vector3(-8.2f, PlayerY,  0.0f),
+        new Vector3( 8.2f, PlayerY,  0.0f),
+        new Vector3(-8.0f, PlayerY,  4.8f),
+        new Vector3(-8.0f, PlayerY, -4.8f),
+        new Vector3( 8.0f, PlayerY,  4.8f),
+        new Vector3( 8.0f, PlayerY, -4.8f),
+        new Vector3( 0.0f, PlayerY,  5.5f),
+        new Vector3( 0.0f, PlayerY, -5.5f),
+    };
+
     public static Vector3 SpawnForSide(int side)
     {
         if (side == 0) return new Vector3(-8.2f, PlayerY, 0f);

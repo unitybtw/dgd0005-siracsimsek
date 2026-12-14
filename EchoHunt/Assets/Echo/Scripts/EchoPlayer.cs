@@ -28,7 +28,7 @@ public class EchoPlayer : NetworkBehaviour
     public const float RevealDuration = 2.2f;
     public const float SelfRevealSonar = 1.05f;
     public const float SelfRevealFire = 0.80f;
-    public const float SpawnInvulnDuration = 0.95f;
+    public const float SpawnInvulnDuration = 2.0f;
     public const float BotHearingRange = 10.5f;
 
     private NetworkTransform _nt;
@@ -217,7 +217,7 @@ public class EchoPlayer : NetworkBehaviour
 
         int assigned = AssignAvailableSide();
         Side.Value = assigned;
-        ServerRespawn(forceSend: false, sendRevealRpc: false);
+        ServerRespawn(forceSend: false, isInitialSpawn: true);
 
         if (IsBot.Value)
         {
@@ -306,17 +306,34 @@ public class EchoPlayer : NetworkBehaviour
         return 2;
     }
 
-    public void ServerRespawn(bool forceSend = true, bool sendRevealRpc = true)
+    public void ServerRespawn(bool forceSend = true, bool isInitialSpawn = false)
     {
         if (!IsServerInitialized) return;
         _serverMove = Vector2.zero;
-        _serverAim = Side.Value == 0 ? Vector2.right : Vector2.left;
+
+        Vector3 spawnPos = (isInitialSpawn || Side.Value >= 2)
+            ? EchoMode.SpawnForSide(Side.Value)
+            : PickSafeRespawnPoint();
+
+        transform.position = spawnPos;
+        if (isInitialSpawn || Side.Value >= 2)
+        {
+            _serverAim = Side.Value == 0 ? Vector2.right : Vector2.left;
+        }
+        else
+        {
+            Vector2 inward = new Vector2(-spawnPos.x, -spawnPos.z);
+            _serverAim = inward.sqrMagnitude > 0.01f ? inward.normalized : (Side.Value == 0 ? Vector2.right : Vector2.left);
+        }
         SyncAimAngle.Value = Mathf.Atan2(_serverAim.y, _serverAim.x);
-        transform.position = EchoMode.SpawnForSide(Side.Value);
+
         _invulnUntil = Time.unscaledTime + SpawnInvulnDuration;
         SyncInvuln.Value = true;
+        _lastSonarServerTime = -10f;
+        _lastFireServerTime = -10f;
         _lastSonarClientTime = -10f;
         _lastFireClientTime = -10f;
+        _revealedUntil = 0f;
 
         // Clear bot memory on any respawn so bot never spawn-camps or remembers pre-death position!
         for (int i = 0; i < All.Count; i++)
@@ -333,8 +350,87 @@ public class EchoPlayer : NetworkBehaviour
 
         UpdateVisualOrientation(_serverAim, true);
         if (forceSend && _nt != null && _nt.IsServerInitialized) _nt.ForceSend();
-        if (sendRevealRpc && Side.Value < 2)
-            RpcRevealEcho(0.75f, transform.position, Side.Value, false);
+
+        if (!isInitialSpawn && Side.Value < 2)
+        {
+            // Slip back into stealth immediately on all clients (NEVER reveal new respawn point to enemy!)
+            RpcStealthRespawn();
+            if (!IsBot.Value && Owner != null && Owner.IsValid)
+                TargetSpawnReady(Owner, spawnPos);
+        }
+    }
+
+    private Vector3 PickSafeRespawnPoint()
+    {
+        Vector3[] candidates = EchoMode.RespawnPoints;
+        EchoBolt[] activeBolts = FindObjectsByType<EchoBolt>(FindObjectsSortMode.None);
+
+        int bestIdx = 0;
+        int secondIdx = 1;
+        float bestScore = float.NegativeInfinity;
+        float secondScore = float.NegativeInfinity;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            Vector3 pt = candidates[i];
+            if (EchoArena.HitsWallOrPillar(pt, EchoMode.PlayerRadius * 1.15f)) continue;
+
+            float minEnemyDist = 25f;
+            bool anyEnemyHasLos = false;
+            for (int j = 0; j < All.Count; j++)
+            {
+                EchoPlayer other = All[j];
+                if (other == null || other == this || !other.IsServerInitialized || other.Side.Value >= 2) continue;
+                float d = Vector2.Distance(new Vector2(pt.x, pt.z), new Vector2(other.transform.position.x, other.transform.position.z));
+                if (d < minEnemyDist) minEnemyDist = d;
+                if (HasClearLineOfSight(other.transform.position, pt))
+                    anyEnemyHasLos = true;
+            }
+
+            float boltPenalty = 0f;
+            for (int b = 0; b < activeBolts.Length; b++)
+            {
+                if (activeBolts[b] == null) continue;
+                float bd = Vector2.Distance(new Vector2(pt.x, pt.z), new Vector2(activeBolts[b].transform.position.x, activeBolts[b].transform.position.z));
+                if (bd < 4.5f) boltPenalty += 10f;
+            }
+
+            // Strongly prefer farthest flank broken by cover pillars (out of enemy sightlines & away from bolts!)
+            float score = minEnemyDist + (anyEnemyHasLos ? 0f : 5.5f) - boltPenalty + Random.Range(0f, 0.8f);
+            if (score > bestScore)
+            {
+                secondScore = bestScore;
+                secondIdx = bestIdx;
+                bestScore = score;
+                bestIdx = i;
+            }
+            else if (score > secondScore)
+            {
+                secondScore = score;
+                secondIdx = i;
+            }
+        }
+
+        // Randomize between top 2 safest flanks when both are comfortably far from opponent so respawn is unpredictable
+        if (secondScore > bestScore - 2.2f && Random.value < 0.42f)
+            return candidates[secondIdx];
+        return candidates[bestIdx];
+    }
+
+    [ObserversRpc]
+    private void RpcStealthRespawn()
+    {
+        // Victim re-enters darkness silently at their new safe flank (no enemy GPS reveal!)
+        _revealedUntil = 0f;
+    }
+
+    [TargetRpc]
+    private void TargetSpawnReady(NetworkConnection conn, Vector3 pos)
+    {
+        _lastSonarClientTime = -10f;
+        _lastFireClientTime = -10f;
+        _decloakAnim = 0f;
+        EchoVfx.SpawnMaterializeEffect(pos, EchoMode.ColorForSide(Side.Value));
     }
 
     private void OnSideChanged(int prev, int next, bool asServer)

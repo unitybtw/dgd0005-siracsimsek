@@ -148,7 +148,7 @@ public class EchoBolt : NetworkBehaviour
                     }
                     if (EchoGameState.Instance != null)
                         EchoGameState.Instance.RegisterHit(ShooterSide.Value, p.Side.Value, pos);
-                    p.ServerRespawn();
+                    p.ServerRespawn(forceSend: true, isInitialSpawn: false);
                     Despawn();
                     return;
                 }
