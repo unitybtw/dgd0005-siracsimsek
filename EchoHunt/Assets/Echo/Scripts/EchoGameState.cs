@@ -105,8 +105,7 @@ public class EchoGameState : NetworkBehaviour
         if (shooterSide >= 0)
         {
             Color c = EchoMode.ColorForSide(shooterSide);
-            EchoSonarRing.Spawn(hitPos, c, 0.35f, isRoundWin ? 8.5f : 5.2f, isRoundWin ? 0.9f : 0.6f, true);
-            EchoVfx.SpawnSparkBurst(hitPos, c, isRoundWin ? 42 : 28, isRoundWin ? 11.5f : 9.2f, 0.16f);
+            EchoVfx.SpawnEliminationBurst(hitPos, c, isRoundWin);
             EchoCameraRig.Kick(isRoundWin ? 0.65f : 0.45f, isRoundWin ? 0.52f : 0.36f);
             if (isRoundWin) EchoAudio.PlayRoundWin();
             else EchoAudio.PlayHunterTagged();

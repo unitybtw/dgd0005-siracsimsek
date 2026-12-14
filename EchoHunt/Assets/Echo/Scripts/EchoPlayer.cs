@@ -63,6 +63,9 @@ public class EchoPlayer : NetworkBehaviour
     private float _revealedUntil = 0f;
     private float _invulnUntil = 0f;
     private float _recoil = 0f;
+    private bool _wasVisible;
+    private float _decloakAnim = 1f;
+    private bool _wasShielded;
 
     // Server-only fair Stealth Bot AI state (NEVER reads live cloaked position!)
     private Vector3 _botWaypoint;
@@ -348,12 +351,13 @@ public class EchoPlayer : NetworkBehaviour
 
         Color c = EchoMode.ColorForSide(side);
         bool shielded = SyncInvuln.Value;
+        float decloakFlash = Mathf.Clamp01(1f - _decloakAnim) * 1.45f;
         float pulse = shielded ? (2.15f + 0.65f * Mathf.Abs(Mathf.Sin(Time.time * 18f)))
-            : pingedBoost ? (1.95f + 0.55f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 1.55f;
+            : pingedBoost ? (1.95f + 0.55f * Mathf.Abs(Mathf.Sin(Time.time * 14f)) + decloakFlash) : (1.55f + decloakFlash);
 
-        Color hullCol = shielded ? new Color(0.32f, 0.40f, 0.54f) : new Color(0.14f, 0.19f, 0.28f);
-        Color trimCol = Color.Lerp(new Color(0.24f, 0.32f, 0.44f), c, shielded ? 0.30f : 0.34f);
-        Color coreCol = Color.Lerp(c, Color.white, shielded ? 0.58f : pingedBoost ? 0.32f : 0.18f);
+        Color hullCol = shielded ? new Color(0.32f, 0.40f, 0.54f) : Color.Lerp(new Color(0.14f, 0.19f, 0.28f), c, decloakFlash * 0.25f);
+        Color trimCol = Color.Lerp(new Color(0.24f, 0.32f, 0.44f), c, shielded ? 0.30f : Mathf.Clamp01(0.34f + decloakFlash * 0.35f));
+        Color coreCol = Color.Lerp(c, Color.white, shielded ? 0.58f : pingedBoost ? Mathf.Clamp01(0.32f + decloakFlash * 0.35f) : 0.18f);
         Color accentCol = Color.Lerp(c, Color.white, shielded ? 0.45f : 0.08f);
         Color ringCol = shielded ? Color.white : c;
         float ringIntensity = shielded ? 2.4f : pingedBoost ? 2.1f : 1.35f;
@@ -452,12 +456,13 @@ public class EchoPlayer : NetworkBehaviour
     {
         if (_renderers == null || _renderers.Length == 0) return;
 
+        bool isLocalHuman = IsOwner && !IsBot.Value;
         bool visible;
         if (Side.Value < 0 || Side.Value >= 2)
         {
             visible = false;
         }
-        else if (IsOwner && !IsBot.Value)
+        else if (isLocalHuman)
         {
             visible = true;
         }
@@ -468,20 +473,61 @@ public class EchoPlayer : NetworkBehaviour
             visible = localIsSpectator || roundEnded || Time.time < _revealedUntil;
         }
 
+        // Trigger crisp acoustic decloak materialization animation when an enemy hunter appears!
+        if (visible && !_wasVisible && Side.Value >= 0 && Side.Value < 2)
+        {
+            _decloakAnim = 0f;
+            if (!isLocalHuman)
+                EchoVfx.SpawnDecloakBurst(transform.position, EchoMode.ColorForSide(Side.Value));
+        }
+        _wasVisible = visible;
+
+        // Trigger dual ascending spawn materialization rings when spawn shield activates
+        bool shieldedNow = SyncInvuln.Value;
+        if (shieldedNow && !_wasShielded && visible && Side.Value >= 0 && Side.Value < 2)
+        {
+            _decloakAnim = 0f;
+            EchoVfx.SpawnMaterializeEffect(transform.position, EchoMode.ColorForSide(Side.Value));
+        }
+        _wasShielded = shieldedNow;
+
+        // Subtle acoustic phase-out flicker over final 0.30s before enemy slips back into darkness
+        bool renderOn = visible;
+        float phaseScale = 1f;
+        if (visible && !isLocalHuman && Side.Value >= 0 && Side.Value < 2)
+        {
+            bool roundEnded = EchoGameState.Instance != null && EchoGameState.Instance.WinnerSide.Value >= 0;
+            float rem = _revealedUntil - Time.time;
+            if (!roundEnded && rem > 0f && rem < 0.30f)
+            {
+                float fadeU = rem / 0.30f;
+                phaseScale = Mathf.Lerp(0.84f, 1f, fadeU);
+                renderOn = Mathf.Sin(Time.time * 78f) > -0.25f;
+            }
+        }
+
         for (int i = 0; i < _renderers.Length; i++)
         {
             if (_renderers[i] != null && _renderers[i] != _laserSight)
-                _renderers[i].enabled = visible;
+                _renderers[i].enabled = renderOn;
         }
 
         if (_hunterLight != null)
-            _hunterLight.enabled = visible;
+            _hunterLight.enabled = renderOn;
 
         if (visible && Side.Value >= 0 && Side.Value < 2)
         {
+            _decloakAnim = Mathf.MoveTowards(_decloakAnim, 1f, Time.deltaTime / 0.22f);
             ApplySideVisual(Side.Value, Time.time < _revealedUntil);
             if (_visualRoot != null)
             {
+                // Elastic kinetic materialization pop (0.68 -> 1.06 -> 1.00) + smooth hover bob + recoil
+                float pop = _decloakAnim < 1f
+                    ? (1f - Mathf.Pow(1f - _decloakAnim, 3f) * Mathf.Cos(_decloakAnim * Mathf.PI * 1.35f) * 0.34f)
+                    : 1f;
+                float s = pop * phaseScale;
+                _visualRoot.localScale = new Vector3(s, Mathf.Lerp(0.76f, 1f, _decloakAnim) * phaseScale, s);
+
                 _recoil = Mathf.MoveTowards(_recoil, 0f, Time.deltaTime * 2.4f);
                 float bob = Mathf.Sin(Time.time * 4.2f + Side.Value * 1.7f) * 0.055f;
                 Vector3 back = -_visualRoot.forward * _recoil;

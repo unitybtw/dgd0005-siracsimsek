@@ -5,6 +5,7 @@ public class EchoSonarRing : MonoBehaviour
 {
     private LineRenderer _leadLine;
     private LineRenderer _trailLine;
+    private LineRenderer _outerHaloLine;
     private Light _waveLight;
     private Color _baseColor;
     private float _elapsed;
@@ -33,13 +34,19 @@ public class EchoSonarRing : MonoBehaviour
         _duration = Mathf.Max(0.1f, duration);
         _pulsePillars = pulsePillars;
 
-        _leadLine = CreateRingLine(gameObject, 0.15f);
+        _leadLine = CreateRingLine(gameObject, 0.14f);
 
         // Secondary resonant inner harmonic echo ring
         var trailGo = new GameObject("InnerWave");
         trailGo.transform.SetParent(transform, false);
         trailGo.transform.localPosition = new Vector3(0f, -0.02f, 0f);
-        _trailLine = CreateRingLine(trailGo, 0.08f);
+        _trailLine = CreateRingLine(trailGo, 0.07f);
+
+        // Crisp subtle leading acoustic shockfront ahead of primary wave
+        var outerGo = new GameObject("OuterWave");
+        outerGo.transform.SetParent(transform, false);
+        outerGo.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+        _outerHaloLine = CreateRingLine(outerGo, 0.04f);
 
         // Dynamic sweeping point light that illuminates the metallic floor and cover pillars
         if (pulsePillars)
@@ -48,11 +55,12 @@ public class EchoSonarRing : MonoBehaviour
             _waveLight.type = LightType.Point;
             _waveLight.color = color;
             _waveLight.range = 4f;
-            _waveLight.intensity = 6.5f;
+            _waveLight.intensity = 6.2f;
         }
 
-        DrawCircle(_leadLine, startRadius, 1f, 3.1f, 0.18f);
-        DrawCircle(_trailLine, startRadius * 0.85f, 0.6f, 1.8f, 0.09f);
+        DrawCircle(_leadLine, startRadius, 1f, 2.8f, 0.14f);
+        DrawCircle(_trailLine, startRadius * 0.85f, 0.55f, 1.7f, 0.07f);
+        DrawCircle(_outerHaloLine, startRadius * 1.06f, 0.45f, 2.2f, 0.038f);
     }
 
     private static LineRenderer CreateRingLine(GameObject target, float width)
@@ -75,9 +83,10 @@ public class EchoSonarRing : MonoBehaviour
         float radius = Mathf.Lerp(_startRadius, _endRadius, ease);
         float alpha = Mathf.Pow(1f - t, 1.15f);
 
-        DrawCircle(_leadLine, radius, alpha, 3.2f, Mathf.Lerp(0.18f, 0.035f, t));
-        float innerRadius = Mathf.Max(0.1f, radius * 0.86f - 0.15f);
-        DrawCircle(_trailLine, innerRadius, alpha * 0.55f, 2.0f, Mathf.Lerp(0.09f, 0.02f, t));
+        DrawCircle(_leadLine, radius, alpha, 2.8f, Mathf.Lerp(0.15f, 0.028f, t));
+        float innerRadius = Mathf.Max(0.1f, radius * 0.85f - 0.16f);
+        DrawCircle(_trailLine, innerRadius, alpha * 0.50f, 1.8f, Mathf.Lerp(0.075f, 0.016f, t));
+        DrawCircle(_outerHaloLine, radius + 0.18f, alpha * 0.42f, 2.4f, Mathf.Lerp(0.042f, 0.010f, t));
 
         if (_waveLight != null)
         {

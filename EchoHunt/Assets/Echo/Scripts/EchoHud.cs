@@ -28,6 +28,7 @@ public class EchoHud : MonoBehaviour
 
     private static string _flashText = string.Empty;
     private static float _flashUntil;
+    private static float _flashStartTime;
     private static Color _flashAccent = new Color(0.20f, 0.90f, 0.78f);
 
     // Swiss Brutalist Hydrographic Instrument Palette (60-30-10 discipline, zero AI-slop neon blue)
@@ -113,6 +114,7 @@ public class EchoHud : MonoBehaviour
     private Text _hudMitText;
     private Text _feedText;
     private CanvasGroup _toastGroup;
+    private RectTransform _toastRt;
     private Text _toastText;
     private Image _toastLineL;
     private Image _toastLineR;
@@ -152,6 +154,7 @@ public class EchoHud : MonoBehaviour
     {
         _flashText = text;
         LastFlash = text;
+        _flashStartTime = Time.unscaledTime;
         _flashUntil = Time.unscaledTime + 2.8f;
         string upper = (text ?? string.Empty).ToUpperInvariant();
         if (upper.Contains("REFUSED") || upper.Contains("HOST LEFT") || upper.Contains("STOPPED"))
@@ -894,6 +897,7 @@ public class EchoHud : MonoBehaviour
 
         // ---- CENTER-TOP TOAST BANNER ----
         var toastGo = MakeRect("ToastBanner", _hudRoot.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -124f), new Vector2(240f, -88f));
+        _toastRt = toastGo.GetComponent<RectTransform>();
         _toastGroup = toastGo.AddComponent<CanvasGroup>();
         _toastGroup.alpha = 0f;
         _toastGroup.blocksRaycasts = false;
@@ -1173,8 +1177,17 @@ public class EchoHud : MonoBehaviour
         if (_toastGroup != null)
         {
             float rem = _flashUntil - Time.unscaledTime;
-            float targetAlpha = rem > 0f ? Mathf.Clamp01(rem * 2.5f) : 0f;
-            _toastGroup.alpha = Mathf.MoveTowards(_toastGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 7f);
+            float age = Mathf.Max(0f, Time.unscaledTime - _flashStartTime);
+            float inEase = 1f - Mathf.Pow(1f - Mathf.Clamp01(age / 0.16f), 3f);
+            float targetAlpha = rem > 0f ? Mathf.Clamp01(rem * 2.5f) * inEase : 0f;
+            _toastGroup.alpha = Mathf.MoveTowards(_toastGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 11f);
+            if (_toastRt != null && rem > 0f)
+            {
+                float slideY = Mathf.Lerp(14f, 0f, inEase);
+                float popScale = age < 0.18f ? Mathf.Lerp(0.94f, 1f, inEase) : 1f;
+                _toastRt.anchoredPosition = new Vector2(0f, -106f + slideY);
+                _toastRt.localScale = new Vector3(popScale, popScale, 1f);
+            }
             if (_toastText != null && rem > 0f) _toastText.text = _flashText;
             if (_toastLineL != null) _toastLineL.color = _flashAccent;
             if (_toastLineR != null) _toastLineR.color = _flashAccent;

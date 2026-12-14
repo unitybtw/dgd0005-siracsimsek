@@ -55,6 +55,7 @@ public class EchoBolt : NetworkBehaviour
         base.OnStartClient();
         ApplyRotation(SyncAngle.Value);
         ApplyVisual(ShooterSide.Value);
+        EchoVfx.SpawnMuzzleFlash(transform.position, transform.forward, EchoMode.ColorForSide(ShooterSide.Value));
         EchoAudio.PlayPulseFire();
         // Only shake screen if local player fired this bolt or it spawned nearby (no off-screen stealth shake!)
         bool localShot = EchoPlayer.Local != null && EchoPlayer.Local.Side.Value == ShooterSide.Value;
