@@ -11,7 +11,7 @@ The exact same game, scene, and rules are implemented across two Git branches to
 | **`dedicated`** | **Part A — Dedicated Server** | Separate headless server process (nobody plays on the server); all movement, sonar, bolts, and score are server-authoritative. | Requires running/hosting a dedicated server machine; if the server stops, all clients lose connection. |
 | **`listen`** | **Part B — Listen Server (+ Unity Relay Bonus)** | One player acts as both **Host (Server)** and player (`0 ms` RTT); remote guests join by IP or **Unity Relay 6-character join code**. | **Host advantage / host-side cheat** (`T`/`G` succeed on Host, refused on Guest) + **Host migration failure** (when Host closes, Guests immediately lose the match with `HOST LEFT — CONNECTION LOST`). |
 
-> Previous individual coursework folders (`Pong/`, `Week03/`, `Week04/`, `Week05/`, `Week06/`, `Week09/`) and branch `p2p` are preserved in this repository. The Final Project lives in **`EchoHunt/`**.
+> Previous weekly coursework (`Pong/` and Weeks 3–9) is archived on the **`homeworks`** branch (and **`p2p`** branch). The `main`, `dedicated`, and `listen` branches contain only the **Echo (Sonar Hunt)** Final Project.
 
 ---
 

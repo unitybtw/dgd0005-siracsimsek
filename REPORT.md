@@ -37,7 +37,7 @@
 
 1. **Connect:** In peer-to-peer *Echo (Sonar Hunt)*, Cyan and Amber first find each other through a lightweight signaling or lobby service (such as Unity Lobby or a matchmaking API) that exchanges each player's IP and port using a room code. When either hunter sits behind a home router, NAT and firewalls drop unsolicited inbound UDP packets so the peers cannot open a direct socket. We solve this by performing STUN discovery and simultaneous UDP hole punching so both routers whitelist each other's endpoints; if a strict symmetric NAT blocks punching, traffic falls back through a TURN/Relay server.
 
-2. **Trust:** Because no server exists, both computers run the exact same deterministic 30 Hz *Echo* simulation. Instead of sending final coordinates or "I hit you" claims, each peer transmits only its tick-stamped inputs (`WASD` vector, aim direction, `Space` sonar, `F` pulse shot). Both machines independently step movement, pillar collisions, the `12.5 u` sonar detection check, bolt hitboxes, and the first-to-3-hits score, reaching identical outcomes from the same input history.
+2. **Trust:** Because no server exists, both computers run the exact same deterministic 30 Hz *Echo* simulation. Instead of sending final coordinates or "I hit you" claims, each peer transmits only its tick-stamped inputs (`WASD` vector, aim direction, `Space` sonar, `F` pulse shot). Both machines independently step movement, pillar collisions, the `9.0 u` sonar detection check, bolt hitboxes, and the first-to-3-hits score, reaching identical outcomes from the same input history.
 
 3. **Cheating:** Peer-to-peer introduces a critical **stealth map-hack (wallhack)** that a dedicated server prevents. To simulate sonar detection and bolt hits deterministically, Amber's computer must continuously receive Cyan's real inputs and hold Cyan's true position in local RAM—even while Cyan is supposed to be invisible in darkness. A cheater can read local memory to render Cyan permanently without pulsing sonar, and other peers cannot detect a passive read-only cheat. Active tampering (teleporting or forging `Score0 = 9`) is caught by exchanging periodic state-hash checksums each second; when hashes diverge, the match flags a desync and aborts.
 
@@ -47,7 +47,7 @@
 
 6. **The weak point:** Peer-to-peer's biggest weak point for *Echo* is **loss of hidden-information secrecy** (RAM map-hacks break stealth), alongside exposing peer IPs and scaling bandwidth as $O(N^2)$ with player count. We would accept this weak point only for casual private duels with trusted friends where zero server hosting cost and symmetric ping outweigh anti-cheat security.
 
-7. **Your choice:** If we sold *Echo (Sonar Hunt)* commercially, we would ship **Part A (Dedicated Server)**. *Echo*'s entire suspense relies on hidden opponent positions until a sonar wave strikes within `12.5 u`; only an authoritative dedicated server can withhold unrevealed enemy positions from client memory, prevent host-side score/teleport cheating, keep latency fair for both hunters, and ensure match integrity.
+7. **Your choice:** If we sold *Echo (Sonar Hunt)* commercially, we would ship **Part A (Dedicated Server)**. *Echo*'s entire suspense relies on hidden opponent positions until a sonar wave strikes within `9.0 u`; only an authoritative dedicated server can withhold unrevealed enemy positions from client memory, prevent host-side score/teleport cheating, keep latency fair for both hunters, and ensure match integrity.
 
 ---
 
