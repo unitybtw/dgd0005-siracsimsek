@@ -14,6 +14,8 @@ public class EchoAudio : MonoBehaviour
     public AudioClip RoundWin;
     public AudioClip CheatRefused;
     public AudioClip AmbientHum;
+    public AudioClip UiHover;
+    public AudioClip UiClick;
 
     private AudioSource _sfx;
     private AudioSource _ambient;
@@ -57,6 +59,8 @@ public class EchoAudio : MonoBehaviour
     public static void PlayHunterTagged() => Play(a => a.HunterTagged, 0.95f, Random.Range(0.96f, 1.04f));
     public static void PlayRoundWin() => Play(a => a.RoundWin, 0.85f, 1.0f);
     public static void PlayCheatRefused() => Play(a => a.CheatRefused, 0.70f, 1.0f);
+    public static void PlayUiHover() => Play(a => a.UiHover, 0.28f, Random.Range(0.98f, 1.04f));
+    public static void PlayUiClick() => Play(a => a.UiClick, 0.48f, Random.Range(0.97f, 1.03f));
 
     public static float MasterVolume { get; private set; } = 0.85f;
     public static bool Muted { get; private set; }

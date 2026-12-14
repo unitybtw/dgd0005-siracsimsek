@@ -30,6 +30,7 @@ public static class EchoSetup
     private const string AmberModelPath = "Assets/Echo/Models/EchoHunter_Amber.fbx";
     private const string BoltModelPath = "Assets/Echo/Models/EchoBolt.fbx";
     private const string AudioDir = "Assets/Echo/Audio/";
+    private const string FontsDir = "Assets/Echo/Fonts/";
 
     private static void SetBool(UnityEngine.Object target, string property, bool value)
     {
@@ -116,6 +117,15 @@ public static class EchoSetup
         return clip;
     }
 
+    private static Font LoadFontAsset(string filename)
+    {
+        string path = FontsDir + filename;
+        var font = AssetDatabase.LoadAssetAtPath<Font>(path);
+        if (font == null)
+            throw new InvalidOperationException($"Missing Font asset at '{path}'.");
+        return font;
+    }
+
     [MenuItem("EchoHunt/Build Scene and Prefabs")]
     public static void BuildSceneAndAssets()
     {
@@ -189,13 +199,17 @@ public static class EchoSetup
         cam.fieldOfView = 37f;
         cam.allowHDR = true;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.014f, 0.020f, 0.038f);
+        cam.backgroundColor = new Color(0.032f, 0.039f, 0.047f);
         cam.transform.position = new Vector3(0f, 22.8f, -5.8f);
         cam.transform.LookAt(new Vector3(0f, 0.1f, -0.35f));
         camGo.AddComponent<AudioListener>();
         camGo.AddComponent<EchoCameraRig>();
 
-        new GameObject("EchoArena").AddComponent<EchoArena>();
+        var arenaComp = new GameObject("EchoArena").AddComponent<EchoArena>();
+        arenaComp.MenuCyanPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CyanModelPath);
+        arenaComp.MenuAmberPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(AmberModelPath);
+        EditorUtility.SetDirty(arenaComp);
+
         var audioComp = new GameObject("EchoAudio").AddComponent<EchoAudio>();
         audioComp.SonarPing = LoadAudioClip("sonar_ping.wav");
         audioComp.EchoLock = LoadAudioClip("echo_lock.wav");
@@ -205,6 +219,8 @@ public static class EchoSetup
         audioComp.RoundWin = LoadAudioClip("round_win.wav");
         audioComp.CheatRefused = LoadAudioClip("cheat_refused.wav");
         audioComp.AmbientHum = LoadAudioClip("ambient_hum.wav");
+        audioComp.UiHover = LoadAudioClip("ui_hover.wav");
+        audioComp.UiClick = LoadAudioClip("ui_click.wav");
         EditorUtility.SetDirty(audioComp);
 
         var stateGo = new GameObject("EchoGameState");
@@ -244,7 +260,12 @@ public static class EchoSetup
         nmGo.AddComponent<EchoBootstrap>();
 
         var hudGo = new GameObject("EchoHud");
-        hudGo.AddComponent<EchoHud>();
+        var hudComp = hudGo.AddComponent<EchoHud>();
+        hudComp.FontDisplayBold = LoadFontAsset("ChakraPetch-Bold.ttf");
+        hudComp.FontDisplayMedium = LoadFontAsset("ChakraPetch-SemiBold.ttf");
+        hudComp.FontMonoBold = LoadFontAsset("JetBrainsMono-Bold.ttf");
+        hudComp.FontMonoMedium = LoadFontAsset("JetBrainsMono-Medium.ttf");
+        EditorUtility.SetDirty(hudComp);
         hudGo.AddComponent<EchoProbe>();
 
         AssetDatabase.SaveAssets();

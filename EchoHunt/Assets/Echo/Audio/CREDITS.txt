@@ -10,8 +10,8 @@ or procedural sine-wave synthesis):
    - URL: https://opengameart.org/content/sonar-ping
    - License: CC0 1.0 Universal (Public Domain)
 
-2. wall_spark.wav
-   - Source: "60 CC0 Sci-Fi SFX" (sfx_07c.ogg) by rubberduck
+2. wall_spark.wav (sfx_07c.ogg), ui_hover.wav (sfx_09a.ogg)
+   - Source: "60 CC0 Sci-Fi SFX" by rubberduck
    - URL: https://opengameart.org/content/60-cc0-sci-fi-sfx
    - License: CC0 1.0 Universal (Public Domain)
 
@@ -22,6 +22,7 @@ or procedural sine-wave synthesis):
 
 4. pulse_fire.wav (Laser_09.wav),
    echo_lock.wav (Menu_Select_01.wav),
+   ui_click.wav (Menu_Select_00.wav),
    round_win.wav (Jingle_Win_00.wav),
    cheat_refused.wav (Alarm_Loop_00.wav),
    ambient_hum.wav (Ambience_Space_00.wav)

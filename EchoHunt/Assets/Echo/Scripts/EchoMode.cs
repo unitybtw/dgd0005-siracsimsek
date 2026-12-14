@@ -34,9 +34,9 @@ public static class EchoMode
 
     public static Color ColorForSide(int side)
     {
-        if (side == 0) return new Color(0.15f, 0.88f, 1.0f);   // Neon Cyan (Hunter 1)
-        if (side == 1) return new Color(1.0f,  0.56f, 0.14f);  // Neon Amber (Hunter 2)
-        return new Color(0.60f, 0.66f, 0.78f);                 // Spectator
+        if (side == 0) return new Color(0.20f, 0.90f, 0.78f);   // Hydrographic Seafoam-Teal (Hunter 1)
+        if (side == 1) return new Color(1.00f, 0.44f, 0.16f);   // Aerospace Signal Orange (Hunter 2)
+        return new Color(0.58f, 0.63f, 0.68f);                  // Spectator
     }
 
     public static string SideName(int side) => side == 0 ? "CYAN" : side == 1 ? "AMBER" : "SPECTATOR";
