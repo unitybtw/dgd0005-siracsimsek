@@ -302,41 +302,74 @@ public static class EchoSetup
         BuildClient();
     }
 
-    [MenuItem("EchoHunt/Build Standalone App (Dev)")]
+    private static (BuildTarget target, string defaultPath) GetPlatformBuildDefaults(bool dedicatedServer)
+    {
+        if (Application.platform == RuntimePlatform.WindowsEditor)
+        {
+            return (
+                BuildTarget.StandaloneWindows64,
+                dedicatedServer ? "Builds/EchoServer/EchoHuntServer.exe" : "Builds/EchoClient/EchoHunt.exe"
+            );
+        }
+        if (Application.platform == RuntimePlatform.LinuxEditor)
+        {
+            return (
+                BuildTarget.StandaloneLinux64,
+                dedicatedServer ? "Builds/EchoServer/EchoHuntServer.x86_64" : "Builds/EchoClient/EchoHunt.x86_64"
+            );
+        }
+        return (
+            BuildTarget.StandaloneOSX,
+            dedicatedServer ? "Builds/EchoServer.app" : "Builds/EchoClient.app"
+        );
+    }
+
+    private static void EnsureParentDirectory(string path)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+    }
+
+    [MenuItem("EchoHunt/Build Standalone App (Current OS)")]
     public static void BuildClient()
     {
         if (!File.Exists(ScenePath)) BuildSceneAndAssets();
-        string outPath = GetArg("-buildPath", "/private/tmp/EchoClient.app");
+        var (target, defaultPath) = GetPlatformBuildDefaults(dedicatedServer: false);
+        string outPath = GetArg("-buildPath", defaultPath);
+        EnsureParentDirectory(outPath);
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
             locationPathName = outPath,
-            target = BuildTarget.StandaloneOSX,
+            target = target,
             options = BuildOptions.Development
         };
         BuildReport report = BuildPipeline.BuildPlayer(opts);
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Client build failed: {report.summary.result}");
-        Debug.Log($"[EchoSetup] Built EchoHunt app -> {outPath}");
+        Debug.Log($"[EchoSetup] Built EchoHunt app ({target}) -> {outPath}");
     }
 
-    [MenuItem("EchoHunt/Build Dedicated Server (macOS)")]
+    [MenuItem("EchoHunt/Build Dedicated Server (Current OS)")]
     public static void BuildDedicatedServer()
     {
         if (!File.Exists(ScenePath)) BuildSceneAndAssets();
-        string outPath = GetArg("-buildPath", "/private/tmp/EchoServer.app");
+        var (target, defaultPath) = GetPlatformBuildDefaults(dedicatedServer: true);
+        string outPath = GetArg("-buildPath", defaultPath);
+        EnsureParentDirectory(outPath);
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
             locationPathName = outPath,
-            target = BuildTarget.StandaloneOSX,
+            target = target,
             subtarget = (int)StandaloneBuildSubtarget.Server,
             options = BuildOptions.Development
         };
         BuildReport report = BuildPipeline.BuildPlayer(opts);
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Dedicated Server build failed: {report.summary.result}");
-        Debug.Log($"[EchoSetup] Built Dedicated Server -> {outPath}");
+        Debug.Log($"[EchoSetup] Built Dedicated Server ({target}) -> {outPath}");
     }
 
     private static string GetArg(string flag, string fallback)

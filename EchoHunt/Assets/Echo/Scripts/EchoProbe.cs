@@ -121,7 +121,7 @@ public class EchoProbe : MonoBehaviour
             var lp = EchoPlayer.Local;
             bool isServer = _manager != null && _manager.IsServerStarted;
             bool isClient = _manager != null && _manager.IsClientStarted;
-            long rtt = (isClient && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0;
+            long rtt = (isClient && !isServer && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0;
             var sim = _manager != null ? _manager.TransportManager.LatencySimulator : null;
 
             var sb = new StringBuilder();

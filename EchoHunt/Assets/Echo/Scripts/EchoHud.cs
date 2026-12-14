@@ -816,11 +816,11 @@ public class EchoHud : MonoBehaviour
         topFade.raycastTarget = false;
 
         // ---- TOP-LEFT TELEMETRY STRIP ----
-        var tl = MakeRect("TopLeft", _hudRoot.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -74f), new Vector2(370f, -24f));
+        var tl = MakeRect("TopLeft", _hudRoot.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -74f), new Vector2(440f, -24f));
         _rttDot = AddImg(MakeRect("Dot", tl.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -15f), new Vector2(8f, -7f)),
             EchoUiArt.Circle, ColTeal, false);
         _rttDot.raycastTarget = false;
-        _telemetryLine1 = MakeText("Tele1", tl.transform, "00 MS  ·  30 HZ  ·  HOST", 12, EchoUiArt.MonoBold,
+        _telemetryLine1 = MakeText("Tele1", tl.transform, "RTT: 0 MS (HOST)  ·  30 HZ", 12, EchoUiArt.MonoBold,
             ColAlabaster, TextAnchor.MiddleLeft,
             new Vector2(0f, 0.52f), new Vector2(1f, 1f), new Vector2(16f, 0f), Vector2.zero);
 
@@ -1128,15 +1128,17 @@ public class EchoHud : MonoBehaviour
     {
         var gs = EchoGameState.Instance;
         var lp = EchoPlayer.Local;
-        long rtt = (clientOn && _manager != null && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0;
+        long rtt = isHost ? 0 : ((clientOn && _manager != null && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0);
 
-        string role = isHost ? "LISTEN HOST" : (serverOn ? "DEDICATED" : (lp != null ? EchoMode.SideName(lp.Side.Value) : "CLIENT"));
+        string role = isHost ? "HOST" : (serverOn ? "DEDICATED" : (lp != null ? EchoMode.SideName(lp.Side.Value) : "CLIENT"));
         string arch = EchoMode.DedicatedOnly ? "DEDICATED" : "LISTEN";
 
         if (_rttDot != null)
             _rttDot.color = rtt < 60 ? ColTeal : rtt < 130 ? ColGold : ColCrimson;
         if (_telemetryLine1 != null)
-            _telemetryLine1.text = $"{rtt:00} MS  ·  30 HZ  ·  {arch} ({role})";
+            _telemetryLine1.text = isHost
+                ? $"RTT: 0 MS (HOST)  ·  30 HZ  ·  {arch}"
+                : $"RTT: {rtt:00} MS  ·  30 HZ  ·  {arch} ({role})";
 
         if (_stealthLabel != null && _stealthBar != null)
         {
@@ -1237,10 +1239,11 @@ public class EchoHud : MonoBehaviour
 
     private void UpdatePauseMenu(bool serverOn, bool clientOn, bool isHost)
     {
-        long rtt = (clientOn && _manager != null && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0;
+        long rtt = isHost ? 0 : ((clientOn && _manager != null && _manager.TimeManager != null) ? _manager.TimeManager.RoundTripTime : 0);
         string role = isHost ? "LISTEN HOST" : (serverOn ? "DEDICATED SERVER" : "CLIENT");
+        string rttLabel = isHost ? "RTT: 0 MS (HOST)" : $"RTT: {rtt} MS";
         if (_pauseMetaText != null)
-            _pauseMetaText.text = $"{role}  ·  RTT {rtt} MS  ·  {EchoPlayer.All.Count} HUNTERS";
+            _pauseMetaText.text = $"{role}  ·  {rttLabel}  ·  {EchoPlayer.All.Count} HUNTERS";
 
         bool hasRelay = !string.IsNullOrEmpty(ActiveRelayCode);
         if (_pauseRelayBox != null) _pauseRelayBox.SetActive(hasRelay);
